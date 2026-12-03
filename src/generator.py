@@ -117,19 +117,21 @@ SIZES: dict[str, Spec] = {
     ),
 }
 
+# Tên môn đại cương xếp theo đúng chu kỳ tiền tố mã môn MAT, PHY, POL, ENG trong _make_courses (môn thứ i có
+# tiền tố ("MAT", "PHY", "POL", "ENG")[i % 4]), để mã và tên khớp nhau, ví dụ PHY1002 là môn vật lý.
 GENERAL_NAMES = [
-    "Giải tích 1",
-    "Đại số tuyến tính",
-    "Xác suất thống kê",
-    "Vật lý đại cương",
-    "Triết học Mác-Lênin",
-    "Tiếng Anh học thuật",
-    "Toán rời rạc",
-    "Kinh tế chính trị",
-    "Giải tích 2",
-    "Vật lý 2",
-    "Pháp luật đại cương",
-    "Tư tưởng Hồ Chí Minh",
+    "Giải tích 1",               # MAT
+    "Vật lý đại cương",          # PHY
+    "Triết học Mác-Lênin",       # POL
+    "Tiếng Anh học thuật",       # ENG
+    "Đại số tuyến tính",         # MAT
+    "Vật lý 2",                  # PHY
+    "Kinh tế chính trị",         # POL
+    "Tiếng Anh chuyên ngành",    # ENG
+    "Xác suất thống kê",         # MAT
+    "Vật lý hiện đại",           # PHY
+    "Pháp luật đại cương",       # POL
+    "Tiếng Anh giao tiếp",       # ENG
 ]
 SPECIAL_NAMES = [
     "Lập trình hướng đối tượng",
