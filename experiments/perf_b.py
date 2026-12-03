@@ -1,5 +1,7 @@
 """Thực nghiệm KHOE-5. Chạy từ gốc repo: python -m experiments.perf_b.
 
+Bộ căng tight_b đo riêng: python -m experiments.perf_b --datasets tight_b --out experiments/results/tight_b
+
 Dữ liệu cố định seed sinh 1; seed trong CSV là random_seed của CP-SAT.
 Mỗi lượt 300 giây gồm dựng model; kết quả JSON lưu để kiểm tra lại.
 """
@@ -53,7 +55,11 @@ def write_rows(path, columns, rows):
         w.writerows(rows)
 
 
-def run_experiment(out_dir, seeds=(0, 1, 2), time_limit=300, workers=8):
+DATASETS = ("toy_b", "medium_b", "large_b")
+RESERVE_DATASETS = ("medium_b", "large_b", "tight_b")
+
+
+def run_experiment(out_dir, seeds=(0, 1, 2), time_limit=300, workers=8, datasets=DATASETS):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     runs = out / "runs_b"
@@ -93,7 +99,7 @@ def run_experiment(out_dir, seeds=(0, 1, 2), time_limit=300, workers=8):
               f"bound={res.best_bound} time={res.solve_time_sec:.3f}s", flush=True)
         cache[key] = inst, res, table
         return cache[key]
-    for dataset in ("toy_b", "medium_b", "large_b"):
+    for dataset in datasets:
         generation = ROOT / "data" / dataset / "generation.json"
         manifest["dataset_generation"][dataset] = (json.loads(generation.read_text(encoding="utf-8"))
                                                     if generation.exists() else {"kind": "handwritten"})
@@ -106,7 +112,7 @@ def run_experiment(out_dir, seeds=(0, 1, 2), time_limit=300, workers=8):
             perf.append(dict(zip(PERF_COLUMNS, [dataset, seed, time_limit, res.status, res.objective,
                             res.best_bound, gap, res.solve_time_sec, len(table["violations"]), len(table["sessions"])])))
             write_rows(out / "perf_b.csv", PERF_COLUMNS, perf)
-    for dataset in ("medium_b", "large_b"):
+    for dataset in [d for d in datasets if d in RESERVE_DATASETS]:
         for seed in seeds:
             for weight in (30, 0):
                 inst, res, table = execute(dataset, seed, weight)
@@ -124,10 +130,13 @@ def main():
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     parser.add_argument("--time-limit", type=float, default=300)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--datasets", nargs="+", default=list(DATASETS),
+                        choices=["toy_b", "medium_b", "large_b", "tight_b"],
+                        help="Ví dụ --datasets tight_b --out experiments/results/tight_b để đo riêng bộ căng")
     args = parser.parse_args()
     if args.time_limit <= 0 or args.workers < 1:
         parser.error("time-limit phải > 0; workers phải >= 1")
-    run_experiment(args.out, args.seeds, args.time_limit, args.workers)
+    run_experiment(args.out, args.seeds, args.time_limit, args.workers, tuple(args.datasets))
 
 
 if __name__ == "__main__":

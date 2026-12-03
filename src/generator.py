@@ -4,6 +4,7 @@ Cách chạy:
     py -m src.generator --size medium --seed 1 --out data/medium
     py -m src.generator --size toy --seed 1 --out data/toy_gen
     py -m src.generator --size medium_b --seed 1 --out data/medium_b
+    py -m src.generator --size tight_b --seed 1 --out data/tight_b     # bộ B "căng", phòng dùng 70-85%
 
 Quy mô theo docs/scope.md mục 3:
     toy    5 môn,  3 phòng (1 phòng máy),  ~50 sinh viên
@@ -715,7 +716,7 @@ def generate(size: str, seed: int, out_dir: str, force: bool = False) -> dict:
 
     Trả về một dict thống kê ngắn (số môn, phòng, sinh viên...) để in ra hoặc kiểm thử.
     """
-    if size in ("medium_b", "large_b"):
+    if size in ("medium_b", "large_b", "tight_b"):
         from src.generator_b import generate_b
 
         return generate_b(size, seed, out_dir, force=force)
@@ -893,7 +894,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Sinh dữ liệu giả lập bài toán A/B")
     parser.add_argument(
         "--size",
-        choices=["toy", "medium", "large", "medium_b", "large_b"],
+        choices=["toy", "medium", "large", "medium_b", "large_b", "tight_b"],
         required=True,
     )
     parser.add_argument("--seed", type=int, default=1)

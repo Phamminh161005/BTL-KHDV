@@ -1,0 +1,3 @@
+dataset,seed,b_s4_weight,lab_sessions,room_change_only,must_move,slots_without_lab_reserve,objective
+tight_b,0,30,53,24,29,11,2875
+tight_b,0,0,53,15,38,14,2545
