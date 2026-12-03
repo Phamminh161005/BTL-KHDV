@@ -13,6 +13,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from ortools.sat.python import cp_model
 
+from src.bounds import objective_lower_bound
 from src.instance import Instance, Message, Sitting, Solution, SolveResult
 
 
@@ -406,6 +407,13 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     }
     # Khi xếp lại, cận dưới của solver gồm cả điểm phạt thay đổi nên không so được với objective (chỉ gồm Z).
     best_bound = solver.BestObjectiveBound() if optimize and base is None else None
+    if best_bound is not None and not relax:
+        # Cận dưới tĩnh (src/bounds.py) đúng với mọi lời giải hợp lệ; lấy cận lớn hơn. Không đưa cận này vào mô
+        # hình: thử khai báo P_k thành biến có cận dưới làm CP-SAT tìm lời giải kém hơn hẳn trên medium.
+        best_bound = max(float(best_bound), float(objective_lower_bound(instance, config["weights"])))
+    objective_value = sum(config["weights"][name] * value for name, value in penalties.items())
+    if best_bound is not None and status == "FEASIBLE" and abs(objective_value - best_bound) <= 1e-6:
+        kwargs["status"] = "OPTIMAL"     # Z bằng cận dưới hợp lệ: đã chứng minh tối ưu
     return SolveResult(
         **kwargs,
         solve_time_sec=time.monotonic() - started_at,
@@ -709,6 +717,8 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         )
     # Phần mục tiêu pha 1 là nới lỏng của mục tiêu đầy đủ => cận dưới hợp lệ.
     phase1_bound = float(phase1.BestObjectiveBound())
+    # Cận tĩnh (src/bounds.py) không gồm A-S5 (LB_5 = 0) nên cũng là cận dưới hợp lệ của bài toán đầy đủ.
+    phase1_bound = max(phase1_bound, float(objective_lower_bound(instance, weights)))
 
     # A.7: cố định x, u, q bằng nghiệm pha 1; mỗi lượt đã chọn giữ phòng/SV cố định.
     sittings = []
