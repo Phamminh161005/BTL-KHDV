@@ -22,6 +22,8 @@ DEFAULT_CONFIG: dict = {
                 "B-S1": 1, "B-S2": 50, "B-S3": 100, "B-S4": 30},
     # Bài toán B: ngưỡng sử dụng phòng máy rho của B-S4 (model_spec B.6)
     "lab_reserve_ratio": 0.85,
+    # Bài toán B: cho phép lớp lý thuyết học ở phòng máy (model_spec B.3); mặc định không
+    "allow_lecture_in_lab": False,
     # Xếp lại khi có sự cố (model_spec A.14, B.9)
     "reschedule": {
         "time_limit_sec": 45,
@@ -43,6 +45,7 @@ _VALIDATORS = {
     "problem": lambda x: x in ("A", "B"),
     "lab_reserve_ratio": lambda x: _is_number(x) and 0 < x <= 1,
     "strategy": lambda x: x in ("single", "two_phase"),
+    "allow_lecture_in_lab": lambda x: isinstance(x, bool),
     "time_limit_sec": lambda x: _is_number(x) and x > 0,
     "num_workers": lambda x: _is_int(x) and x >= 1,
     "random_seed": lambda x: _is_int(x) and x >= 0,
