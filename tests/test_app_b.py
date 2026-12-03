@@ -39,11 +39,11 @@ def test_streamlit_entrypoint_imports_with_script_directory_first():
 
 def test_dataset_lists_do_not_mix_problems():
     assert "toy" in _available_datasets()
-    assert not {"toy_b", "medium_b", "large_b"} & set(_available_datasets())
+    assert not {"toy_b", "medium_b", "large_b", "tight_b"} & set(_available_datasets())
     app = open_b()
-    assert set(app.selectbox(key="b_dataset").options) == {"toy_b", "medium_b", "large_b"}
+    assert set(app.selectbox(key="b_dataset").options) == {"toy_b", "medium_b", "large_b", "tight_b"}
     assert app.selectbox(key="b_dataset").value == "toy_b"          # mặc định toy_b
-    assert {t.label for t in app.tabs} >= {"Lịch học tuần B", "Sự cố B", "Thực nghiệm B"}
+    assert {t.label for t in app.tabs} >= {"1. Xếp và xem lịch học tuần", "2. Phân tích phòng máy", "3. Sự cố và xếp lại B", "Thực nghiệm bài B"}
 
 
 def test_reference_only_for_toy_b():
@@ -266,3 +266,10 @@ def test_bad_result_does_not_leave_stale_incident_state(tmp_path):
     assert not app.exception
     assert any("Không đọc được lịch B" in w.value for w in app.warning)
     assert not any(b.key == "b_run_incident" for b in app.button)
+
+
+def test_analysis_tab_uses_open_timetable():
+    app = open_b()
+    analysis = next(t for t in app.tabs if t.label == "2. Phân tích phòng máy")
+    assert any(m.label == "P(phải chờ)" for m in analysis.metric)
+    assert app.selectbox(key="sa_sens_m").options

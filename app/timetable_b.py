@@ -1,4 +1,4 @@
-"""Giao diện bài toán B: tab Lịch học tuần B (chạy solver, xem lịch, KPI, xuất Excel) và tab Sự cố B (khai báo
+"""Giao diện bài toán B: tab 1 Xếp và xem lịch học tuần (chạy solver, xem lịch, KPI, xuất Excel), tab 2 Phân tích phòng máy và tab 3 Sự cố và xếp lại B (khai báo
 sự cố, xếp lại theo model_spec B.9, so sánh hai lịch)."""
 import copy
 import hashlib
@@ -14,6 +14,7 @@ from openpyxl import Workbook
 
 from src.data_loader_b import load_instance_b
 from src.kpi_b import compute_kpi
+from src import service_analysis as sa
 from src.validator_b import validate_b
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -247,8 +248,9 @@ def page_timetable_b(data_dir, output_dir):
     except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
         st.warning(f"Không đọc được lịch B: {exc}")
         return
+    rho = timetable.get("meta", {}).get("config", {}).get("lab_reserve_ratio", 0.85)
     st.session_state["b_active"] = {"timetable": {**timetable, "sessions": sessions}, "dataset": dataset,
-                                    "data_dir": str(folder)}
+                                    "data_dir": str(folder), "rho": rho}
     columns = st.columns(3)
     options = [sorted({s["room_id"] for s in sessions}), sorted({s["lecturer_id"] for s in sessions}), sorted(loaded.instance.groups)]
     filters = [columns[i].selectbox(label, ["Tất cả"] + values, key=key)
@@ -264,6 +266,80 @@ def page_timetable_b(data_dir, output_dir):
                    "Ý nghĩa dịch vụ": KPI_NOTES_B[k]} for k, v in kpi.items()], hide_index=True)
     st.download_button("Xuất Excel lịch B", export_excel_b(visible, loaded.instance.slots, kpi),
                        file_name="timetable.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="b_excel")
+    st.caption("Phân tích hàng đợi và dự phòng phòng máy của lịch này: xem tab \"2. Phân tích phòng máy\".")
+
+
+def page_analysis_b(data_dir):
+    """Tab phân tích phòng máy: dùng lịch B đang mở ở tab 1 (Erlang C, Erlang B, newsvendor)."""
+    active = st.session_state.get("b_active")
+    if not active:
+        st.info("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
+        return
+    loaded = load_instance_b(str(Path(active.get("data_dir") or Path(data_dir) / active["dataset"])))
+    if not loaded.ok:
+        st.warning("Dữ liệu B không hợp lệ, không phân tích được.")
+        return
+    st.caption(f"Bộ dữ liệu: {active['dataset']}, ngưỡng dự phòng B-S4 rho = {active['rho']:g}.")
+    if not loaded.instance.lab_rooms:
+        st.info("Bộ dữ liệu này không có phòng máy.")
+        return
+    render_service_analysis(loaded.instance, active["timetable"]["sessions"], active["rho"], expanded=True)
+
+
+def render_service_analysis(instance, sessions, rho, expanded=False):
+    """Phân tích hàng đợi (Erlang C, Erlang B) và tồn kho (newsvendor) cho phòng máy, src/service_analysis.py."""
+    if not instance.lab_rooms:
+        return
+    with st.expander("Phân tích hàng đợi và dự phòng phòng máy (chương 6)", expanded=expanded):
+        st.caption("Đơn vị thời gian là một ca. Các tham số là giả định minh họa, chỉnh được bên dưới.")
+        cols = st.columns(4)
+        urgent = cols[0].number_input("Yêu cầu đột xuất / ca", 0.0, 10.0, sa.DEFAULT_URGENT_RATE, 0.1,
+                                      key="sa_urgent", help="Tải lambda/mu của yêu cầu phòng máy đột xuất mỗi ca (Erlang B).")
+        p_fail = cols[1].number_input("Xác suất 1 phòng máy hỏng / ca", 0.0, 1.0, sa.DEFAULT_FAIL_PROB, 0.01,
+                                      key="sa_pfail")
+        c_short = cols[2].number_input("Chi phí thiếu dự phòng", 0.0, 10000.0, float(sa.DEFAULT_COST_SHORT), 5.0,
+                                       key="sa_cshort", help="Mặc định B-R1 - B-R2 = 100 - 20: dời ca thay vì đổi phòng.")
+        c_idle = cols[3].number_input("Chi phí 1 ca phòng máy bỏ trống", 0.0, 10000.0, float(sa.DEFAULT_COST_IDLE), 5.0,
+                                      key="sa_cidle")
+        try:
+            report = sa.analyse(instance, {"sessions": sessions}, rho=rho, urgent_rate=urgent, p_fail=p_fail,
+                                cost_short=c_short, cost_idle=c_idle)
+        except ValueError as exc:
+            st.warning(f"Không phân tích được: {exc}")
+            return
+        q = report["queue_without_timetable"]
+        st.markdown("**1. Nếu cấp phòng máy theo yêu cầu, không xếp lịch (M/M/c, Erlang C)**")
+        m = st.columns(4)
+        m[0].metric("Số phòng máy c", q["servers"])
+        m[1].metric("Hệ số sử dụng rho", f"{q['utilization']:.1%}")
+        m[2].metric("P(phải chờ)", f"{q['p_wait']:.1%}")
+        m[3].metric("Thời gian chờ TB", "không ổn định" if q["wq"] is None else f"{q['wq']:.2f} ca",
+                    help="M/M/c. Buổi học dài cố định một ca (M/D/c) thì chờ khoảng một nửa, xem chú thích dưới.")
+        if q["wq"] is not None:
+            st.caption(f"Buổi học dài cố định một ca (M/D/c, xấp xỉ Allen-Cunneen): chờ khoảng "
+                       f"{q['wq_deterministic']:.2f} ca. Với cùng nhu cầu và cùng rho, lịch xếp trước bằng ILP đưa "
+                       f"thời gian chờ về 0.")
+        rb = report["reserve_blocking"]
+        st.markdown("**2. Dự phòng theo ca cho yêu cầu đột xuất (Erlang B)**")
+        m = st.columns(3)
+        m[0].metric("Ca không còn phòng máy trống", rb["slots_without_spare"])
+        m[1].metric("Yêu cầu bị từ chối / tuần", f"{rb['expected_blocked_per_week']:.2f}")
+        m[2].metric("P(từ chối) lớn nhất", f"{rb['max_p_block']:.1%}")
+        st.dataframe(rb["slots"], hide_index=True, width="stretch")
+        st.markdown("**3. Số phòng máy dự phòng tối ưu mỗi ca (newsvendor)**")
+        st.dataframe([{"Số phòng máy rảnh m_t": r["labs"], "B-S4 giữ trống": r["reserve_b_s4"],
+                       "Newsvendor đề xuất": r["reserve_newsvendor"], "rho* tương ứng": r["implied_ratio"]}
+                      for r in report["newsvendor"]], hide_index=True, width="stretch")
+        sens_list = report.get("newsvendor_sensitivity", [])
+        if sens_list:
+            st.markdown("**Độ nhạy:** số phòng dự phòng tối ưu khi xác suất hỏng và chi phí bỏ trống thay đổi "
+                        f"(chi phí thiếu cố định {c_short:g}; kết quả chỉ phụ thuộc tỷ lệ hai chi phí).")
+            labels = [str(x["labs"]) for x in sens_list]
+            chosen = st.selectbox("Số phòng máy rảnh trong ca", labels, index=len(labels) - 1, key="sa_sens_m")
+            sens = sens_list[labels.index(chosen)]
+            st.dataframe([{"Xác suất hỏng / ca": f"{p:.1%}",
+                           **{f"Bỏ trống {co:g}": sens["grid"][p][co] for co in sens["cost_idle_values"]}}
+                          for p in sens["p_values"]], hide_index=True, width="stretch")
 
 
 def page_incident_b(data_dir, output_dir=None):
@@ -272,7 +348,7 @@ def page_incident_b(data_dir, output_dir=None):
     st.caption("Khai báo sự cố rồi bấm \"Xếp lại B\" để xếp lại sao cho ít thay đổi nhất (model_spec B.9). "
                "Cũng có thể nhập đường dẫn một retimetable.json có sẵn để so sánh.")
     if not active:
-        st.caption("Mở một lịch B hợp lệ ở tab Lịch học tuần trước.")
+        st.caption("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
         return
     data_path = Path(active.get("data_dir") or data_dir / active["dataset"])
     instance = load_instance_b(str(data_path)).instance
