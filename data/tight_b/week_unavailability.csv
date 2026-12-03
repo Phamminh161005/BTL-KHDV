@@ -1,0 +1,69 @@
+﻿resource_type,resource_id,weekday,period,note
+room,E3-LAB2,2,2,Bảo trì định kỳ
+room,E3-LAB2,3,1,Bảo trì định kỳ
+room,G2-101,4,2,Bảo trì định kỳ
+room,G2-101,7,2,Bảo trì định kỳ
+room,G2-102,5,3,Bảo trì định kỳ
+room,G2-102,6,1,Bảo trì định kỳ
+room,G2-103,2,3,Bảo trì định kỳ
+room,G2-103,7,2,Bảo trì định kỳ
+room,G2-104,2,1,Bảo trì định kỳ
+room,G2-104,6,2,Bảo trì định kỳ
+room,G2-LAB1,3,2,Bảo trì định kỳ
+room,G2-LAB1,6,1,Bảo trì định kỳ
+room,G2-LAB3,4,1,Bảo trì định kỳ
+room,G2-LAB3,4,4,Bảo trì định kỳ
+room,G3-101,4,4,Bảo trì định kỳ
+room,G3-101,5,3,Bảo trì định kỳ
+room,G3-102,4,1,Bảo trì định kỳ
+room,G3-102,7,4,Bảo trì định kỳ
+room,G3-103,5,1,Bảo trì định kỳ
+room,G3-103,7,3,Bảo trì định kỳ
+lecturer,GV01,5,4,Lịch công tác
+lecturer,GV01,7,3,Lịch công tác
+lecturer,GV02,5,3,Lịch công tác
+lecturer,GV02,6,4,Lịch công tác
+lecturer,GV03,6,1,Lịch công tác
+lecturer,GV03,6,3,Lịch công tác
+lecturer,GV04,5,1,Lịch công tác
+lecturer,GV04,7,3,Lịch công tác
+lecturer,GV05,3,2,Lịch công tác
+lecturer,GV05,3,3,Lịch công tác
+lecturer,GV06,4,4,Lịch công tác
+lecturer,GV06,7,2,Lịch công tác
+lecturer,GV07,2,3,Lịch công tác
+lecturer,GV07,3,4,Lịch công tác
+lecturer,GV08,4,1,Lịch công tác
+lecturer,GV08,5,4,Lịch công tác
+lecturer,GV09,3,4,Lịch công tác
+lecturer,GV09,4,2,Lịch công tác
+lecturer,GV10,2,3,Lịch công tác
+lecturer,GV10,5,2,Lịch công tác
+lecturer,GV11,2,4,Lịch công tác
+lecturer,GV11,7,2,Lịch công tác
+lecturer,GV12,6,3,Lịch công tác
+lecturer,GV12,7,1,Lịch công tác
+lecturer,GV13,4,2,Lịch công tác
+lecturer,GV13,7,2,Lịch công tác
+lecturer,GV14,6,2,Lịch công tác
+lecturer,GV14,6,4,Lịch công tác
+lecturer,GV15,5,4,Lịch công tác
+lecturer,GV15,6,3,Lịch công tác
+lecturer,GV16,3,1,Lịch công tác
+lecturer,GV16,7,1,Lịch công tác
+lecturer,GV17,2,1,Lịch công tác
+lecturer,GV17,7,3,Lịch công tác
+lecturer,GV18,6,1,Lịch công tác
+lecturer,GV18,7,3,Lịch công tác
+lecturer,GV19,5,1,Lịch công tác
+lecturer,GV19,7,2,Lịch công tác
+lecturer,GV20,4,2,Lịch công tác
+lecturer,GV20,7,3,Lịch công tác
+lecturer,GV21,4,3,Lịch công tác
+lecturer,GV21,7,2,Lịch công tác
+lecturer,GV22,6,3,Lịch công tác
+lecturer,GV22,7,1,Lịch công tác
+lecturer,GV23,5,4,Lịch công tác
+lecturer,GV23,6,2,Lịch công tác
+lecturer,GV24,2,2,Lịch công tác
+lecturer,GV24,5,3,Lịch công tác

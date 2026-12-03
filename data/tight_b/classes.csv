@@ -1,0 +1,121 @@
+﻿class_id,class_name,course_id,needs_lab,size,sessions_per_week,lecturer_id
+B001-LT,Học phần 1 (lý thuyết),B001,0,40,2,GV04
+B001-TH1,Học phần 1 (thực hành 1),B001,1,21,2,GV24
+B001-TH2,Học phần 1 (thực hành 2),B001,1,19,1,GV11
+B002-LT,Học phần 2 (lý thuyết),B002,0,29,2,GV03
+B002-TH1,Học phần 2 (thực hành 1),B002,1,12,1,GV17
+B002-TH2,Học phần 2 (thực hành 2),B002,1,17,1,GV02
+B003-LT,Học phần 3 (lý thuyết),B003,0,31,2,GV10
+B003-TH1,Học phần 3 (thực hành 1),B003,1,13,1,GV19
+B003-TH2,Học phần 3 (thực hành 2),B003,1,18,2,GV10
+B004-LT,Học phần 4 (lý thuyết),B004,0,40,2,GV15
+B004-TH1,Học phần 4 (thực hành 1),B004,1,20,1,GV06
+B004-TH2,Học phần 4 (thực hành 2),B004,1,20,2,GV09
+B005-LT,Học phần 5 (lý thuyết),B005,0,43,1,GV06
+B005-TH1,Học phần 5 (thực hành 1),B005,1,28,2,GV23
+B005-TH2,Học phần 5 (thực hành 2),B005,1,15,1,GV22
+B006-LT,Học phần 6 (lý thuyết),B006,0,30,1,GV14
+B006-TH1,Học phần 6 (thực hành 1),B006,1,18,1,GV16
+B006-TH2,Học phần 6 (thực hành 2),B006,1,12,1,GV07
+B007-LT,Học phần 7 (lý thuyết),B007,0,25,1,GV12
+B007-TH1,Học phần 7 (thực hành 1),B007,1,13,1,GV18
+B007-TH2,Học phần 7 (thực hành 2),B007,1,12,1,GV13
+B008-LT,Học phần 8 (lý thuyết),B008,0,32,2,GV06
+B008-TH1,Học phần 8 (thực hành 1),B008,1,17,1,GV07
+B008-TH2,Học phần 8 (thực hành 2),B008,1,15,1,GV21
+B009-LT,Học phần 9 (lý thuyết),B009,0,41,2,GV02
+B009-TH1,Học phần 9 (thực hành 1),B009,1,26,1,GV18
+B009-TH2,Học phần 9 (thực hành 2),B009,1,15,2,GV03
+B010-LT,Học phần 10 (lý thuyết),B010,0,29,1,GV21
+B010-TH1,Học phần 10 (thực hành 1),B010,1,16,1,GV04
+B010-TH2,Học phần 10 (thực hành 2),B010,1,13,2,GV16
+B011-LT,Học phần 11 (lý thuyết),B011,0,33,2,GV23
+B011-TH1,Học phần 11 (thực hành 1),B011,1,13,1,GV04
+B011-TH2,Học phần 11 (thực hành 2),B011,1,20,1,GV05
+B012-LT,Học phần 12 (lý thuyết),B012,0,38,2,GV08
+B012-TH1,Học phần 12 (thực hành 1),B012,1,19,1,GV22
+B012-TH2,Học phần 12 (thực hành 2),B012,1,19,1,GV13
+B013-LT,Học phần 13 (lý thuyết),B013,0,39,1,GV10
+B013-TH1,Học phần 13 (thực hành 1),B013,1,23,1,GV03
+B013-TH2,Học phần 13 (thực hành 2),B013,1,16,2,GV15
+B014-LT,Học phần 14 (lý thuyết),B014,0,29,2,GV17
+B014-TH1,Học phần 14 (thực hành 1),B014,1,17,1,GV19
+B014-TH2,Học phần 14 (thực hành 2),B014,1,12,2,GV12
+B015-LT,Học phần 15 (lý thuyết),B015,0,35,1,GV14
+B015-TH1,Học phần 15 (thực hành 1),B015,1,20,2,GV01
+B015-TH2,Học phần 15 (thực hành 2),B015,1,15,2,GV02
+B016-LT,Học phần 16 (lý thuyết),B016,0,35,2,GV13
+B016-TH1,Học phần 16 (thực hành 1),B016,1,19,2,GV20
+B016-TH2,Học phần 16 (thực hành 2),B016,1,16,1,GV12
+B017-LT,Học phần 17 (lý thuyết),B017,0,48,1,GV19
+B017-TH1,Học phần 17 (thực hành 1),B017,1,28,2,GV14
+B017-TH2,Học phần 17 (thực hành 2),B017,1,20,2,GV08
+B018-LT,Học phần 18 (lý thuyết),B018,0,26,2,GV07
+B018-TH1,Học phần 18 (thực hành 1),B018,1,12,1,GV09
+B018-TH2,Học phần 18 (thực hành 2),B018,1,14,1,GV06
+B019-LT,Học phần 19 (lý thuyết),B019,0,35,1,GV01
+B019-TH1,Học phần 19 (thực hành 1),B019,1,16,1,GV21
+B019-TH2,Học phần 19 (thực hành 2),B019,1,19,1,GV17
+B020-LT,Học phần 20 (lý thuyết),B020,0,31,2,GV09
+B020-TH1,Học phần 20 (thực hành 1),B020,1,16,1,GV11
+B020-TH2,Học phần 20 (thực hành 2),B020,1,15,1,GV05
+B021-LT,Học phần 21 (lý thuyết),B021,0,68,2,GV15
+B022-LT,Học phần 22 (lý thuyết),B022,0,52,1,GV15
+B023-LT,Học phần 23 (lý thuyết),B023,0,49,1,GV01
+B024-LT,Học phần 24 (lý thuyết),B024,0,50,1,GV06
+B025-LT,Học phần 25 (lý thuyết),B025,0,89,1,GV11
+B026-LT,Học phần 26 (lý thuyết),B026,0,77,1,GV18
+B027-LT,Học phần 27 (lý thuyết),B027,0,50,2,GV22
+B028-LT,Học phần 28 (lý thuyết),B028,0,71,1,GV01
+B029-LT,Học phần 29 (lý thuyết),B029,0,42,2,GV20
+B030-LT,Học phần 30 (lý thuyết),B030,0,43,2,GV18
+B031-LT,Học phần 31 (lý thuyết),B031,0,71,2,GV22
+B032-LT,Học phần 32 (lý thuyết),B032,0,59,2,GV20
+B033-LT,Học phần 33 (lý thuyết),B033,0,56,2,GV10
+B034-LT,Học phần 34 (lý thuyết),B034,0,68,1,GV16
+B035-LT,Học phần 35 (lý thuyết),B035,0,63,2,GV18
+B036-LT,Học phần 36 (lý thuyết),B036,0,49,2,GV21
+B037-LT,Học phần 37 (lý thuyết),B037,0,62,1,GV24
+B038-LT,Học phần 38 (lý thuyết),B038,0,67,2,GV11
+B039-LT,Học phần 39 (lý thuyết),B039,0,52,1,GV23
+B040-LT,Học phần 40 (lý thuyết),B040,0,41,1,GV12
+B041-LT,Học phần 41 (lý thuyết),B041,0,69,1,GV10
+B042-LT,Học phần 42 (lý thuyết),B042,0,55,1,GV17
+B043-LT,Học phần 43 (lý thuyết),B043,0,80,1,GV24
+B044-LT,Học phần 44 (lý thuyết),B044,0,53,1,GV14
+B045-LT,Học phần 45 (lý thuyết),B045,0,46,2,GV16
+B046-LT,Học phần 46 (lý thuyết),B046,0,70,1,GV08
+B047-LT,Học phần 47 (lý thuyết),B047,0,74,1,GV23
+B048-LT,Học phần 48 (lý thuyết),B048,0,89,1,GV05
+B049-LT,Học phần 49 (lý thuyết),B049,0,67,1,GV21
+B050-LT,Học phần 50 (lý thuyết),B050,0,53,1,GV08
+B051-LT,Học phần 51 (lý thuyết),B051,0,61,1,GV05
+B052-LT,Học phần 52 (lý thuyết),B052,0,44,2,GV05
+B053-LT,Học phần 53 (lý thuyết),B053,0,73,1,GV13
+B054-LT,Học phần 54 (lý thuyết),B054,0,44,1,GV24
+B055-LT,Học phần 55 (lý thuyết),B055,0,59,1,GV03
+B056-LT,Học phần 56 (lý thuyết),B056,0,44,1,GV11
+B057-LT,Học phần 57 (lý thuyết),B057,0,76,1,GV20
+B058-LT,Học phần 58 (lý thuyết),B058,0,67,1,GV09
+B059-LT,Học phần 59 (lý thuyết),B059,0,59,1,GV14
+B060-LT,Học phần 60 (lý thuyết),B060,0,69,1,GV21
+B061-LT,Học phần 61 (lý thuyết),B061,0,45,2,GV03
+B062-LT,Học phần 62 (lý thuyết),B062,0,59,1,GV08
+B063-LT,Học phần 63 (lý thuyết),B063,0,57,1,GV01
+B064-LT,Học phần 64 (lý thuyết),B064,0,55,2,GV13
+B065-LT,Học phần 65 (lý thuyết),B065,0,52,2,GV17
+B066-LT,Học phần 66 (lý thuyết),B066,0,56,2,GV12
+B067-LT,Học phần 67 (lý thuyết),B067,0,39,1,GV19
+B068-LT,Học phần 68 (lý thuyết),B068,0,89,2,GV07
+B069-LT,Học phần 69 (lý thuyết),B069,0,37,1,GV24
+B070-LT,Học phần 70 (lý thuyết),B070,0,47,2,GV09
+B071-LT,Học phần 71 (lý thuyết),B071,0,68,2,GV19
+B072-LT,Học phần 72 (lý thuyết),B072,0,86,2,GV04
+B073-LT,Học phần 73 (lý thuyết),B073,0,54,2,GV02
+B074-LT,Học phần 74 (lý thuyết),B074,0,41,1,GV07
+B075-LT,Học phần 75 (lý thuyết),B075,0,81,1,GV14
+B076-LT,Học phần 76 (lý thuyết),B076,0,56,1,GV23
+B077-LT,Học phần 77 (lý thuyết),B077,0,45,1,GV07
+B078-LT,Học phần 78 (lý thuyết),B078,0,46,1,GV04
+B079-LT,Học phần 79 (lý thuyết),B079,0,71,1,GV17
+B080-LT,Học phần 80 (lý thuyết),B080,0,85,2,GV06

@@ -1,4 +1,8 @@
-"""Sinh medium_b/large_b theo schema 9.12, dùng nguyên file tài nguyên A.
+"""Sinh medium_b/large_b/tight_b theo schema 9.12, dùng nguyên file tài nguyên A.
+
+tight_b là bộ "căng" để thử khả năng mở rộng của bài B: dùng phòng và giảng viên của medium nhưng nhiều lớp hơn,
+phòng thường được dùng khoảng 70-80% số ca rảnh và phòng máy khoảng 80% (medium_b, large_b chỉ khoảng 40% với
+phòng thường).
 
 Dựng lịch chứng kiến khả thi trước, rồi lấy ca bận ngoài lịch đó; lịch này
 không được truyền làm hint cho solver. Seed chi phối toàn bộ việc sinh.
@@ -14,15 +18,26 @@ import random
 import shutil
 
 
+# Thông số từng cỡ: số học phần, số học phần có thực hành (LT + TH1 + TH2), số nhóm sinh viên, tải phòng máy
+# mục tiêu, xác suất lớp lý thuyết học 2 buổi/tuần, thư mục nguồn tài nguyên A. medium_b và large_b giữ nguyên
+# thông số cũ (count/2 học phần, count/4 có thực hành) để dữ liệu đã commit không đổi.
+SIZES_B = {
+    "medium_b": dict(courses=30, split=15, groups=8, lab_ratio=0.72, two_sessions=0.4, source="medium"),
+    "large_b": dict(courses=60, split=30, groups=16, lab_ratio=0.72, two_sessions=0.4, source="large"),
+    "tight_b": dict(courses=80, split=20, groups=20, lab_ratio=0.80, two_sessions=0.45, source="medium"),
+}
+
+
 def generate_b(size, seed, out_dir, source_dir=None, force=False):
     from src.generator import _write_csv
     from src.data_loader_b import load_instance_b
-    if size not in ("medium_b", "large_b"):
-        raise ValueError("size phải là medium_b hoặc large_b")
+    if size not in SIZES_B:
+        raise ValueError(f"size phải là một trong {sorted(SIZES_B)}")
+    spec = SIZES_B[size]
     out = Path(out_dir)
     if out.name in ("toy", "toy_b") and not force:
         raise ValueError("Không ghi đè bộ tham chiếu toy/toy_b")
-    source = Path(source_dir) if source_dir else Path(__file__).resolve().parents[1] / "data" / size[:-2]
+    source = Path(source_dir) if source_dir else Path(__file__).resolve().parents[1] / "data" / spec["source"]
     if out.resolve() == source.resolve():
         raise ValueError("Thư mục B phải khác thư mục nguồn A")
     def read(name):
@@ -36,11 +51,11 @@ def generate_b(size, seed, out_dir, source_dir=None, force=False):
     if not lab_ids or not normal_ids or not lecturers:
         raise ValueError("Nguồn phải có phòng thường, phòng máy và giảng viên")
     rng = random.Random(f"{size}:{seed}")
-    count, group_count = (60, 8) if size == "medium_b" else (120, 16)
+    n_courses, n_split, group_count = spec["courses"], spec["split"], spec["groups"]
     slots = [(d, p) for d in range(2, 8) for p in range(1, 5)]
-    # Mỗi phòng bận 2/24 ca. Tải phòng máy mục tiêu 72% công suất còn lại.
-    lab_target = round(0.72 * len(lab_ids) * 22)
-    lab_count = count // 2
+    # Mỗi phòng bận 2/24 ca. Tải phòng máy mục tiêu (72% với medium_b/large_b) trên công suất còn lại.
+    lab_target = round(spec["lab_ratio"] * len(lab_ids) * 22)
+    lab_count = 2 * n_split
     if lab_target < lab_count or lab_target > 2 * lab_count:
         raise ValueError("Nguồn phòng không phù hợp quy mô: tải mục tiêu cần 1–2 buổi/lớp máy")
     lab_sessions = [1] * lab_count
@@ -49,12 +64,12 @@ def generate_b(size, seed, out_dir, source_dir=None, force=False):
     classes = []
     groups = []
     lab_index = 0
-    # count/4 học phần có LT + TH1 + TH2; count/4 học phần chỉ LT.
-    for i in range(count // 2):
+    # n_split học phần có LT + TH1 + TH2; các học phần còn lại chỉ có LT.
+    for i in range(n_courses):
         course = f"B{i + 1:03d}"
         pair = i % (group_count // 2)
         children = [f"K68-N{pair + 1:02d}-{j}" for j in (1, 2)]
-        split = i < count // 4
+        split = i < n_split
         sizes = [rng.randint(12, min(room_caps[r] for r in lab_ids)) for _ in (1, 2)]
         # Một phần lớp lớn hơn phòng máy nhỏ nhất: dự phòng còn phụ thuộc đủ máy.
         if split and i % 4 == 0:
@@ -62,7 +77,7 @@ def generate_b(size, seed, out_dir, source_dir=None, force=False):
         lt_size = sum(sizes) if split else rng.randint(35, min(90, max(room_caps[r] for r in normal_ids)))
         classes.append({"class_id": course + "-LT", "course_id": course,
                         "class_name": f"Học phần {i + 1} (lý thuyết)", "needs_lab": 0,
-                        "size": lt_size, "sessions_per_week": 1 + (rng.random() < 0.4),
+                        "size": lt_size, "sessions_per_week": 1 + (rng.random() < spec["two_sessions"]),
                         "groups": children})
         if split:
             for j in range(2):
@@ -122,7 +137,7 @@ def generate_b(size, seed, out_dir, source_dir=None, force=False):
             witness = assignments
             break
     if witness is None:
-        raise RuntimeError("Không dựng được lịch chứng kiến sau 100 lần thử")
+        raise RuntimeError("Không dựng được lịch chứng kiến sau 100 lần thử; thử seed khác")
     busy_rows, pref_rows = [], []
     for kind, ids, used in (("room", sorted(room_caps), room_used),
                             ("lecturer", sorted(g["lecturer_id"] for g in lecturers), teacher_used)):
@@ -167,6 +182,9 @@ def generate_b(size, seed, out_dir, source_dir=None, force=False):
              "rooms": len(rooms), "lab_rooms": len(lab_ids), "lecturers": len(lecturers),
              "num_sessions": sum(c.sessions for c in inst.classes.values()),
              "lab_sessions": lab_target, "room_utilization_lab": utilization,
+             "room_utilization_normal": sum(c.sessions for c in inst.classes.values() if not c.needs_lab)
+                                        / sum(1 for r in inst.rooms.values() if r.room_type == "normal"
+                                              for t in inst.slots if t not in r.busy),
              "resource_sha256": {name: hashlib.sha256((source / name).read_bytes()).hexdigest()
                                  for name in ("rooms.csv", "lecturers.csv")},
              "pb_messages": [m.to_dict() for m in loaded.messages]}

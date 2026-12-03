@@ -42,6 +42,24 @@ def test_generated_b_valid_and_reproducible(tmp_path, size, n, groups, seed):
     assert not build_timetable(loaded.instance, loaded.config, [], result, size)["violations"]
 
 
+def test_tight_b_is_tight_and_committed(tmp_path):
+    """tight_b: tài nguyên của medium, phòng thường dùng >= 70% và phòng máy 75-85% số ca rảnh; bộ seed 1 đã commit."""
+    a = tmp_path / "tight_b"
+    stats = generate("tight_b", 1, str(a))
+    for name in ("rooms.csv", "lecturers.csv"):
+        assert (a / name).read_bytes() == (ROOT / "data" / "medium" / name).read_bytes()
+    for name in ("classes.csv", "class_groups.csv", "week_slots.csv", "week_unavailability.csv", "preferences.csv"):
+        assert (a / name).read_bytes() == (ROOT / "data" / "tight_b" / name).read_bytes()
+    assert stats["room_utilization_normal"] >= 0.70
+    assert 0.75 <= stats["room_utilization_lab"] <= 0.85
+    loaded = load_instance_b(str(a))
+    assert loaded.ok and not [m for m in loaded.messages if m.level == "error"]
+    loaded.config.update(time_limit_sec=120, num_workers=8)
+    result = solve(loaded.instance, loaded.config, optimize=False)
+    assert result.solution is not None
+    assert not build_timetable(loaded.instance, loaded.config, [], result, "tight_b")["violations"]
+
+
 def test_different_seed_changes_data(tmp_path):
     generate("medium_b", 1, str(tmp_path / "a"))
     generate("medium_b", 2, str(tmp_path / "b"))
