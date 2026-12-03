@@ -43,8 +43,8 @@ _STATUS = {
 
 def solve(instance: Instance, config: dict) -> SolveResult:
     """Giải bài toán A bằng PuLP + CBC. Đầu vào, đầu ra giống src.exam_solver.solve."""
-    if config["strategy"] != "single":
-        raise NotImplementedError("solver PuLP chỉ hỗ trợ strategy 'single'")
+    if config["strategy"] not in ("single", "auto"):
+        raise NotImplementedError("solver PuLP chỉ hỗ trợ strategy 'single' ('auto' được hiểu là single)")
     started = time.monotonic()
     budget = max(0.0, float(config["time_limit_sec"]))
     if budget <= 0:

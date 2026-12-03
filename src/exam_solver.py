@@ -20,6 +20,18 @@ from src.instance import Instance, Message, Sitting, Solution, SolveResult
 # Các nhóm ràng buộc có thể tạm bỏ khi chẩn đoán vô nghiệm (model_spec A.8, src/diagnose.py)
 RELAX_GROUPS = ("proctors", "A-H2", "A-H6")
 CHANGE_KEYS = ("A-R1", "A-R2", "A-R3", "A-R4")
+STRATEGIES = ("single", "two_phase", "auto")
+# strategy "auto": từ số môn này trở lên dùng two_phase. Thực nghiệm (experiments/README.md): toy, toy_gen
+# (5 môn) single chứng minh được tối ưu, còn two_phase chỉ cho cận dưới của pha 1; medium (30 môn), large
+# (60 môn) two_phase cho Z thấp hơn single 11-13% với cùng seed.
+AUTO_TWO_PHASE_MIN_COURSES = 15
+
+
+def resolve_strategy(instance: Instance, config: dict) -> str:
+    """Chiến lược thực sự dùng: giữ nguyên single/two_phase; auto chọn theo kích thước dữ liệu."""
+    if config["strategy"] != "auto":
+        return config["strategy"]
+    return "two_phase" if len(instance.courses) >= AUTO_TWO_PHASE_MIN_COURSES else "single"
 
 
 def solve(instance: Instance, config: dict, *, base: Solution | None = None,
@@ -49,10 +61,27 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     unknown = relax - set(RELAX_GROUPS)
     if unknown:
         raise ValueError(f"Nhóm ràng buộc không hỗ trợ: {sorted(unknown)}")
-    if config["strategy"] not in ("single", "two_phase"):
+    if config["strategy"] not in STRATEGIES:
         raise ValueError(f"Chiến lược không hỗ trợ: {config['strategy']}")
+    plain = base is None and not relax and optimize and _deadline is None
+    # Chạy nhiều seed (A.7, "Chạy nhiều seed"): chia đều ngân sách thời gian, giữ lời giải tốt nhất.
+    seeds = config.get("seeds")
+    if plain and seeds and len(seeds) > 1:
+        return _solve_multi_seed(instance, config, started_at=started_at, deadline=deadline)
+    # Khởi động ấm (A.7): lấy lịch tham lam của src/baseline.py làm lời giải gợi ý, và không bao giờ trả lịch
+    # kém hơn nó.
+    if plain and config.get("warm_start") == "baseline" and hint is None and budget > 0:
+        return _solve_warm_started(instance, config, deadline=deadline, started_at=started_at)
+    if config["strategy"] == "auto":
+        chosen = resolve_strategy(instance, config)
+        result = solve(instance, dict(config, strategy=chosen), base=base, change_weights=change_weights,
+                       relax=relax, optimize=optimize, frozen=frozen, hint=hint, _deadline=deadline)
+        result.messages.insert(0, Message(
+            "S06", "info", f"Chiến lược auto: chọn {chosen} ({len(instance.courses)} môn, "
+                           f"ngưỡng hai pha từ {AUTO_TWO_PHASE_MIN_COURSES} môn)"))
+        return result
     if config["strategy"] == "two_phase" and base is None and not relax and optimize:
-        return _solve_two_phase(instance, config, started_at=started_at, deadline=deadline)
+        return _solve_two_phase(instance, config, started_at=started_at, deadline=deadline, hint=hint)
     relax_proctors = "proctors" in relax
     if base is not None and change_weights is None:
         change_weights = config["reschedule"]["weights"]
@@ -309,7 +338,7 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     }
     # A.14: xếp lại khi có sự cố. Phạt mỗi thay đổi so với lịch cũ và dùng lịch cũ làm lời giải gợi ý.
     change_expr = _change_terms(base, instance, x, u, q, w) if base is not None else {}
-    if base is not None:
+    if base is not None or hint is not None:
         _add_hints(model, hint or base, instance, x, u, q, w)
     if frozen:
         _freeze(model, base, instance, frozen, cov, x, u, q, w)
@@ -428,6 +457,77 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     )
 
 
+def _solve_warm_started(instance: Instance, config: dict, *, deadline: float, started_at: float) -> SolveResult:
+    """Giải ILP với lịch tham lam (src/baseline.py) làm lời giải gợi ý.
+
+    Nếu sau khi hết giờ ILP không có lịch hoặc có lịch kém hơn lịch tham lam (có thể xảy ra vì CP-SAT không bắt
+    buộc phải dùng gợi ý), trả về lịch tham lam, kèm cận dưới của lần chạy ILP. Nhờ vậy kết quả không bao giờ kém
+    phương án đối chứng."""
+    from src import baseline
+    warm = baseline.solve(instance, config)
+    inner = dict(config, warm_start=None)
+    if warm.solution is None:
+        result = solve(instance, inner, _deadline=deadline)
+        result.messages.insert(0, Message("S10", "info", "Khởi động ấm: phương án tham lam không xếp được, giải "
+                                                         "ILP không có gợi ý"))
+        return result
+    result = solve(instance, inner, hint=warm.solution, _deadline=deadline)
+    if result.objective is None or result.objective > warm.objective:
+        bound = result.best_bound
+        status = "OPTIMAL" if bound is not None and abs(bound - warm.objective) <= 1e-6 else "FEASIBLE"
+        kept = SolveResult(status, time.monotonic() - started_at, objective=warm.objective, best_bound=bound,
+                           penalties=warm.penalties, solution=warm.solution,
+                           messages=result.messages, solver_name=f"{result.solver_name} + khởi động ấm")
+        kept.messages.insert(0, Message("S10", "info", f"Khởi động ấm: ILP không tìm được lịch tốt hơn lịch tham lam "
+                                                       f"(Z = {warm.objective}) trong thời gian cho phép; giữ lịch tham lam"))
+        return kept
+    result.solve_time_sec = time.monotonic() - started_at
+    result.messages.insert(0, Message("S10", "info", f"Khởi động ấm: lịch tham lam Z = {warm.objective} làm gợi ý; "
+                                                     f"ILP cải thiện còn Z = {result.objective}"))
+    return result
+
+
+def _solve_multi_seed(instance: Instance, config: dict, *, started_at: float, deadline: float) -> SolveResult:
+    """Giải lần lượt với từng random_seed trong config["seeds"], chia đều phần thời gian còn lại cho các seed
+    chưa chạy, và trả lời giải có Z nhỏ nhất (cùng Z thì lấy seed chạy trước).
+
+    Cận dưới trả về là cận lớn nhất trong các lần chạy: mỗi lần chạy giải cùng một mô hình, nên cận của lần nào
+    cũng là cận dưới hợp lệ. Trạng thái là OPTIMAL nếu Z tốt nhất bằng cận đó."""
+    seeds = list(dict.fromkeys(config["seeds"]))
+    best: SolveResult | None = None
+    bounds, summary = [], []
+    for idx, seed in enumerate(seeds):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        share = left / (len(seeds) - idx)
+        cfg = dict(config, seeds=None, random_seed=seed, time_limit_sec=share)
+        result = solve(instance, cfg)
+        summary.append(f"seed {seed}: {result.status}, Z={result.objective}")
+        if result.best_bound is not None:
+            bounds.append(result.best_bound)
+        if result.status == "INFEASIBLE":
+            best = result
+            break
+        if result.objective is not None and (best is None or best.objective is None
+                                             or result.objective < best.objective):
+            best = result
+        elif best is None:
+            best = result
+        if result.status == "OPTIMAL":
+            break   # đã chứng minh tối ưu, seed khác không thể cho Z nhỏ hơn
+    if best is None:
+        return SolveResult("UNKNOWN", time.monotonic() - started_at, solver_name="OR-Tools CP-SAT",
+                           messages=[Message("S03", "warning", "Hết thời gian trước khi chạy seed đầu tiên")])
+    if bounds and best.status != "INFEASIBLE":
+        best.best_bound = max(bounds)
+        if best.objective is not None and abs(best.objective - best.best_bound) <= 1e-6:
+            best.status = "OPTIMAL"
+    best.solve_time_sec = time.monotonic() - started_at
+    best.messages.append(Message("S07", "info", "Chạy nhiều seed, giữ lời giải tốt nhất: " + "; ".join(summary)))
+    return best
+
+
 def _value(solver: cp_model.CpSolver, expr) -> int:
     """Giá trị của một biểu thức tuyến tính, chấp nhận cả hằng số nguyên."""
     return int(expr) if isinstance(expr, int) else int(solver.Value(expr))
@@ -494,7 +594,7 @@ def _freeze(model: cp_model.CpModel, base: Solution, instance: Instance, frozen:
 
 
 def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
-                     deadline: float) -> SolveResult:
+                     deadline: float, hint: Solution | None = None) -> SolveResult:
     """Giải A.7: pha 1 xếp lịch/phòng/SV, pha 2 cố định lịch và phân giám thị.
 
     Giữ nguyên solver single ở trên. Cận dưới pha 1 hợp lệ cho toàn bài toán
@@ -706,6 +806,12 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
                 Message("S03", "warning", "Hết thời gian khi tạo mô hình pha 1")
             ],
         )
+    if hint is not None:
+        # Gợi ý cho pha 1 (chỉ x, u, q; giám thị do pha 2 xếp)
+        hint_x, hint_u, hint_q, _ = _base_keys(hint, instance)
+        for keys, variables in ((hint_x, x), (hint_u, u), (hint_q, q)):
+            for k, var in variables.items():
+                model.AddHint(var, 1 if k in keys else 0)
     configure(phase1, phase1_seconds)
     status1 = phase1.Solve(model)
     if status1 not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
