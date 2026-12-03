@@ -19,9 +19,18 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app" / "app.py"
 
 
+def tab(app, label):
+    """Khối của tab con có nhãn label (giao diện chia phần A / B / Thực nghiệm, mỗi phần có tab con)."""
+    return next(t for t in app.tabs if t.label == label)
+
+
+def view(app):
+    return tab(app, "2. Xem kết quả")
+
+
 def open_result(path):
     app = AppTest.from_file(str(APP), default_timeout=15).run()
-    app.text_input[0].set_value(str(path)).run()
+    view(app).text_input[0].set_value(str(path)).run()
     assert not app.exception
     return app
 
@@ -42,7 +51,8 @@ def test_experiments_missing_files(tmp_path, monkeypatch):
     monkeypatch.setenv("EXAM_APP_RESULTS_DIR", str(tmp_path))
     app = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not app.exception
-    assert app.tabs[-1].label == "Kết quả thực nghiệm"
+    assert {"A. Lịch thi", "B. Lịch học tuần (phòng máy)", "Thực nghiệm"} <= {t.label for t in app.tabs}
+    assert tab(app, "Thực nghiệm bài A")
     assert all(any(name in message.value for message in app.info)
                for name in RESULT_COLUMNS)
 
@@ -65,7 +75,8 @@ def test_experiments_charts_and_downloads(tmp_path, monkeypatch):
          "seat_fill_rate": 0.8, "solve_time_sec": 10}])
     app = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not app.exception
-    assert app.tabs[-1].label == "Kết quả thực nghiệm"
+    assert {"A. Lịch thi", "B. Lịch học tuần (phòng máy)", "Thực nghiệm"} <= {t.label for t in app.tabs}
+    assert tab(app, "Thực nghiệm bài A")
     assert len(app.get("vega_lite_chart")) >= 4
     assert len([d for d in app.get("button") if d.label == "Tải bảng CSV"]) + len(app.get("download_button")) >= 3
     assert any("gap" in frame.value.columns for frame in app.dataframe)
@@ -149,22 +160,22 @@ def test_experiments_bad_perf_columns_isolated(tmp_path, monkeypatch):
 def test_toy_app_and_lookups(toy):
     app = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not app.exception
-    # Tab "Xem kết quả" là tab đầu tiên nên metric[0] là "Trạng thái"
-    assert app.metric[0].value == "OPTIMAL"
+    # metric[0] của tab "2. Xem kết quả" là "Trạng thái"
+    assert view(app).metric[0].value == "OPTIMAL"
     assert len(app.tabs) >= 4
-    assert set(app.dataframe[1].value["Chỉ số"]) == set(KPI_NOTES)
-    assert len(app.dataframe[0].value) == 6
+    assert set(view(app).dataframe[1].value["Chỉ số"]) == set(KPI_NOTES)
+    assert len(view(app).dataframe[0].value) == 6
     room = toy["sittings"][0]["rooms"][0]
-    app.selectbox[0].select(room["room_id"]).run()
-    assert set(app.dataframe[3].value["Phòng"]) == {room["room_id"]}
+    view(app).selectbox[0].select(room["room_id"]).run()
+    assert set(view(app).dataframe[3].value["Phòng"]) == {room["room_id"]}
     student = room["students"][0]
-    app.text_input[1].set_value(student).run()
+    view(app).text_input[1].set_value(student).run()
     expected = sum(student in r["students"] for s in toy["sittings"] for r in s["rooms"])
-    assert len(app.dataframe[4].value) == expected
+    assert len(view(app).dataframe[4].value) == expected
     lecturer = room["proctors"][0]
-    app.selectbox[1].select(lecturer).run()
-    assert all(lecturer in value.split(", ") for value in app.dataframe[5].value["Giám thị"])
-    app.text_input[1].set_value("KHONG_TON_TAI").run()
+    view(app).selectbox[1].select(lecturer).run()
+    assert all(lecturer in value.split(", ") for value in view(app).dataframe[5].value["Giám thị"])
+    view(app).text_input[1].set_value("KHONG_TON_TAI").run()
     assert any("Không tìm thấy" in info.value for info in app.info)
     assert not app.exception
 
@@ -175,11 +186,11 @@ def test_upload_takes_priority_over_path(toy):
     upload = BytesIO(json.dumps(toy).encode("utf-8"))
     with patch("streamlit.file_uploader", return_value=upload):
         app = AppTest.from_file(str(APP), default_timeout=15).run()
-        app.text_input[0].set_value("missing.json").run()
+        view(app).text_input[0].set_value("missing.json").run()
     assert not app.exception
-    assert app.metric[0].value == "FEASIBLE"
+    assert view(app).metric[0].value == "FEASIBLE"
     assert not app.error
-    assert "Không áp dụng" in app.dataframe[1].value.loc[2, "Giá trị"]
+    assert "Không áp dụng" in view(app).dataframe[1].value.loc[2, "Giá trị"]
 
 
 def test_calendar_has_four_periods_and_repeats_two_period_exam(toy):
@@ -213,7 +224,7 @@ def test_no_schedule_for_unsolved_status(tmp_path, toy, status):
     path = tmp_path / "result.json"
     path.write_text(json.dumps(toy), encoding="utf-8")
     app = open_result(path)
-    assert app.metric[0].value == status
+    assert view(app).metric[0].value == status
     assert app.error
 
 
@@ -230,7 +241,7 @@ def test_real_input_error_from_cli(tmp_path):
     assert result.returncode == 1, result.stderr
     assert json.loads(result_path.read_text(encoding="utf-8"))["status"] == "INPUT_ERROR"
     app = open_result(result_path)
-    assert app.metric[0].value == "INPUT_ERROR"
+    assert view(app).metric[0].value == "INPUT_ERROR"
     assert app.error
 
 
@@ -271,7 +282,7 @@ def test_toy_data_has_only_info_and_run_enabled():
     app = _run_input_app()
     assert not app.exception
 
-    # Tab nhập là tab thứ hai, chọn "Bộ dữ liệu có sẵn" rồi chọn "toy"
+    # Tab nhập là tab con đầu tiên của phần A, chọn "Bộ dữ liệu có sẵn" rồi chọn "toy"
     app.radio[0].set_value("Bộ dữ liệu có sẵn").run()
     # selectbox từ tab nhập là sau các selectbox của tab xem (phòng, giảng viên)
     # Tìm selectbox có nhãn "Chọn bộ dữ liệu"
@@ -356,10 +367,10 @@ def test_run_shows_new_result_immediately_and_can_open_other_file(app_dirs):
 
     result = json.loads((output_dir / "toy" / "schedule.json").read_text(encoding="utf-8"))
     assert result["status"] in ("OPTIMAL", "FEASIBLE") and result["violations"] == []
-    # Tab "Xem kết quả" (vẽ trước) đã hiện đúng kết quả vừa chạy, không phải file cũ
+    # Tab "2. Xem kết quả" đã hiện đúng kết quả vừa chạy, không phải file cũ
     assert any("kết quả vừa chạy" in i.value for i in app.info)
-    assert app.metric[0].value == result["status"]
-    assert app.metric[3].value == str(result["solve_time_sec"])
+    assert view(app).metric[0].value == result["status"]
+    assert view(app).metric[3].value == str(result["solve_time_sec"])
     # Thông báo sau khi chạy theo đúng trạng thái
     assert any(f"Đã xếp xong ({result['status']})" in m.value for m in list(app.success) + list(app.warning))
 
@@ -542,3 +553,30 @@ def test_solver_selection_options():
     assert "CP-SAT (mặc định)" in solver_radio.options
     assert "PuLP" in solver_radio.options
     assert solver_radio.value == "CP-SAT (mặc định)"
+
+
+def test_layout_groups_tabs_in_work_order():
+    """Giao diện chia 3 phần; trong phần A, tab nhập đứng trước tab xem."""
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not app.exception
+    labels = [t.label for t in app.tabs]
+    assert {"A. Lịch thi", "B. Lịch học tuần (phòng máy)", "Thực nghiệm"} <= set(labels)
+    a_tabs = ["1. Nhập dữ liệu và xếp lịch", "2. Xem kết quả", "3. So sánh hai lịch", "4. Sự cố và xếp lại"]
+    assert [labels.index(name) for name in a_tabs] == sorted(labels.index(name) for name in a_tabs)
+
+
+def test_compare_picks_saved_schedules(app_dirs, toy):
+    """Có sẵn schedule.json và baseline.json trong output/: so sánh không cần nhập đường dẫn."""
+    _, output_dir = app_dirs
+    (output_dir / "toy").mkdir()
+    (output_dir / "toy" / "schedule.json").write_text(json.dumps(toy), encoding="utf-8")
+    modified = copy.deepcopy(toy)
+    _move_first_sitting(modified)
+    (output_dir / "toy" / "baseline.json").write_text(json.dumps(modified), encoding="utf-8")
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not app.exception
+    compare = tab(app, "3. So sánh hai lịch")
+    assert compare.radio(key="cmp_mode").value == "Chọn từ kết quả đã chạy"
+    assert compare.selectbox(key="cmp_saved_b_toy").value == "baseline.json"
+    metrics = {m.label: m.value for m in compare.metric}
+    assert metrics["Số lượt dời ca"] == "1"

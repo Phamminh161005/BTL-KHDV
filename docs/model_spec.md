@@ -371,6 +371,21 @@ Cách đọc: thêm một lượt (tốn 200) chỉ đáng khi nó giúp ít nh�
 
 Các trọng số này là điểm khởi đầu. Phần thực nghiệm sẽ thay đổi chúng để xem lời giải thay đổi ra sao (phân tích độ nhạy, câu hỏi thứ 5 của Daskin), và có thể vẽ đường cong đánh đổi giữa hai mục tiêu, ví dụ $P_1$ và $P_6$.
 
+#### Cận dưới tĩnh của các điểm phạt
+
+$P_3$, $P_4$, $P_5$, $P_6$ là biểu thức tuyến tính, và trong thời gian giới hạn CP-SAT không chứng minh được chúng không âm với bộ lớn: cận dưới solver báo cho `medium`, `large` bị âm (khoảng $-4700$ và $-9400$), nên gap luôn bằng 1 và không nói được gì. `src/bounds.py` tính cận dưới $LB_k$ chỉ từ dữ liệu, đúng với mọi lời giải hợp lệ:
+
+| Cận | Công thức | Lý do |
+|---|---|---|
+| $LB_3$ | $\sum_{c \in C^{U}} (k_c - 1)$, $k_c$ là số phòng ít nhất của $R_c$ có tổng $\kappa_r \ge n_c$ | Môn một lượt phải chứa đủ $n_c$ sinh viên trong một lượt |
+| $LB_4$ | $\sum_{c} \ell_c (S^{*}_c - n_c)$, $S^{*}_c$ là tổng sức chứa nhỏ nhất $\ge n_c$ của một tập con $R_c$ (môn chia lượt: đa tập, cho phép dùng lại phòng) | Bài toán tổng tập con, giải bằng quy hoạch động |
+| $LB_5$ | 0 | |
+| $LB_6$ | $\sum_{c \in C^{P}} \big(\lceil n_c / \sum_{r \in R_c} \kappa_r \rceil - 1\big)$ | Mỗi lượt chứa tối đa tổng sức chứa các phòng phù hợp |
+
+Bỏ qua lịch bận của phòng là nới lỏng, nên các cận vẫn hợp lệ. Cận dưới solver báo được thay bằng $\max(B_{\text{CP-SAT}}, \sum_k \omega_k LB_k)$, và nếu $Z$ bằng cận này thì lời giải được báo `OPTIMAL`. Cận tĩnh **không** được đưa vào mô hình: thử khai báo $P_k$ thành biến nguyên có miền $[LB_k, UB_k]$ cho cận đúng như vậy nhưng làm CP-SAT tìm lời giải kém hơn hẳn (đo trên `medium`, `two_phase`, 150 giây, cùng máy: $Z$ = 26826 so với 15201), cùng hiện tượng nhóm đã ghi trong chú thích của `src/exam_solver.py` khi thử dạng "bằng chính xác" cho A-S1, A-S2, A-S5.
+
+Trên `toy`, $LB_3$, $LB_4$, $LB_6$ bằng đúng giá trị tối ưu (1, 41, 3). Trên `medium` và `large`, cận tĩnh của $Z$ là 1598 và 1632. Phần lớn $Z$ đến từ $P_1$, $P_2$ (sinh viên thi dày), là phần chưa có cận tĩnh tốt, nên gap vẫn lớn (khoảng 0,9) nhưng nay có nghĩa và so sánh được giữa các lần chạy. Kết quả đo ở `experiments/results/perf_bound.csv`.
+
 ### A.7. Chiến lược giải
 
 Mặc định giải toàn bộ mô hình một lần bằng CP-SAT, với giới hạn thời gian (mặc định 300 giây). Kết quả trả về một trong bốn trạng thái:
@@ -390,6 +405,44 @@ Nếu mô hình đầy đủ chạy quá chậm với bộ `large`, dùng chiế
 Hai pha có thể cho lời giải kém hơn giải một lần, vì pha 1 không biết lịch bận của từng giám thị. Nếu pha 2 vô nghiệm (hiếm, chỉ xảy ra khi bật A-H10 hoặc khi ràng buộc giữ nguyên giám thị cho lượt 2 ca không thỏa được), quay lại giải một lần với giới hạn thời gian dài hơn. Khi viết báo cáo, so sánh hai cách này là một phần thực nghiệm tốt.
 
 Kết quả thử ở A.13 cho thấy phần giám thị làm thời gian chứng minh tối ưu tăng rõ rệt, kể cả với dữ liệu rất nhỏ. Lý do là các giám thị rảnh cùng lúc có thể đổi chỗ cho nhau mà không làm thay đổi giá trị mục tiêu, nên solver phải xét rất nhiều lời giải tương đương. Vì vậy khi cài đặt cần làm cả hai cách, và dự kiến dùng hai pha làm mặc định cho bộ `medium` và `large`. Số đo thực nghiệm ở A.13 xác nhận lựa chọn này.
+
+#### Chọn chiến lược tự động và chạy nhiều seed
+
+- `strategy = "auto"` (mặc định trong `configs/default.json`): dùng `two_phase` khi có từ 15 môn trở lên, ngược lại `single`. Ngưỡng dựa trên thực nghiệm A.13: `toy`, `toy_gen` (5 môn) thì `single` chứng minh được tối ưu, còn `two_phase` chỉ có cận của pha 1; `medium` (30 môn), `large` (60 môn) thì `two_phase` cho $Z$ thấp hơn 11–13% với cùng seed. Chiến lược đã chọn ghi trong thông báo S06. PuLP và bài B hiểu `auto` là `single`.
+- `seeds = [s_1, ..., s_n]`: lời giải CP-SAT nhiều luồng phụ thuộc `random_seed` (A.13: cùng `medium`, $Z$ từ 12268 đến 14231 tùy seed). Solver chạy lần lượt từng seed, chia đều phần thời gian còn lại cho các seed chưa chạy, giữ lời giải có $Z$ nhỏ nhất, dừng sớm nếu một seed đã chứng minh tối ưu. Cận dưới trả về là cận lớn nhất của các lần chạy (mỗi lần giải cùng mô hình nên cận nào cũng hợp lệ). Kết quả từng seed ghi trong thông báo S07. Tổng thời gian vẫn là `time_limit_sec`.
+
+#### Tìm kiếm lân cận lớn (`strategy = "lns"`)
+
+Với `medium` và `large`, CP-SAT không hội tụ trong thời gian giới hạn khi giải cả mô hình một lần: cùng một mô hình, các seed cho $Z$ chênh nhau tới khoảng 15%. Chiến lược `lns` (`src/lns.py`) giữ nguyên mô hình ILP A.4–A.6 và bộ giải CP-SAT, chỉ đổi cách gọi bộ giải:
+
+1. **Lời giải xuất phát:** lịch tham lam của `src/baseline.py` (dưới 1 giây, thỏa mọi ràng buộc cứng). Nếu tham lam không xếp được thì dùng lời giải `two_phase` chạy trong 30% ngân sách.
+2. **Lặp:** chọn một vùng lân cận $F \subset C$ (tập môn được mở lại), cố định mọi lượt thi của các môn ngoài $F$, giải mô hình con bằng CP-SAT (tối đa 6 giây) với lịch hiện tại làm lời giải gợi ý. Nhận lịch mới nếu $Z$ không tăng.
+3. **Phân giám thị** cho lịch cuối bằng pha 2 của `two_phase`. Nếu không phân được, hoặc $Z$ đầy đủ không tốt hơn lời giải xuất phát, thì trả lời giải xuất phát.
+
+Mô hình con là mô hình pha 1 (biến $x, u, q$; A-H1–A-H6, A-H9, ràng buộc bổ trợ cuối A.5; A-S1–A-S4, A-S6) sau khi thay giá trị các biến của môn ngoài $F$:
+
+- Phòng đã bị lượt cố định chiếm ở ca $t$ bị loại khỏi miền của $u$.
+- Ca mà sinh viên đã có lượt cố định bị loại khỏi miền của $x$ (môn không chia lượt) hoặc $q$ (môn chia lượt). Nhờ vậy A-H2 giữa phần cố định và phần mở lại tự thỏa.
+- Số lượt cố định trong ngày của mỗi sinh viên đi vào A-S1, A-S2 như hằng số: $a_{i,d} \ge E^{F}_{i,d} + \bar{E}_{i,d} - 1$.
+- Vế phải của ràng buộc bổ trợ trừ đi số phòng mà các lượt cố định đã dùng ở ca $t$.
+
+Mọi lịch nhận được vì vậy thỏa toàn bộ ràng buộc cứng của bài toán đầy đủ. Lời giải gợi ý gồm cả các biến phụ $a, b$, để CP-SAT nhận ngay lịch hiện tại làm lời giải đầu tiên và mô hình con không bao giờ trả lịch kém hơn.
+
+Hai kiểu vùng lân cận, mỗi vòng chọn ngẫu nhiên một kiểu:
+
+- **Theo ngày:** mọi môn có lượt thi trong $k$ ngày liên tiếp.
+- **Theo xung đột:** bắt đầu từ một môn ngẫu nhiên, lần lượt thêm môn có nhiều sinh viên chung nhất với các môn đã chọn, tới khi đủ khoảng $|C| \cdot k / |D|$ môn.
+
+$k$ bắt đầu bằng 3 và tự điều chỉnh: mô hình con giải tới tối ưu mà không cải thiện thì tăng $k$; hết thời gian mà không cải thiện thì giảm $k$.
+
+LNS chỉ cải thiện lời giải, không chứng minh tối ưu. Cận dưới trả về là cận tĩnh (`src/bounds.py`), và trạng thái là `FEASIBLE` trừ khi $Z$ bằng cận đó. Thông báo S11 ghi số vòng, số lần cải thiện, $Z$ trước và sau. Xếp lại (A.14) và chẩn đoán (A.8) vẫn giải một lần như cũ.
+
+#### Phương án đối chứng và khởi động ấm
+
+`src/baseline.py` xếp lịch bằng thuật toán tham lam: lần lượt chọn môn theo thứ tự DSatur (môn có các môn xung đột chiếm nhiều ca nhất được xếp trước, hòa thì môn xung đột với nhiều môn hơn), đặt môn vào ca hợp lệ làm $Z$ tăng ít nhất so với các môn đã xếp, chọn phòng lớn trước và giám thị đang coi ít nhất. Thuật toán thỏa mọi ràng buộc cứng nhưng chỉ nhìn từng bước, không quay lại sửa môn đã xếp. Nó có hai vai trò:
+
+1. **Đối chứng:** lịch tham lam và lịch ILP được chấm bằng cùng validator, cùng $Z$ và KPI (`experiments/baseline_compare.py`), để đo giá trị của việc tối ưu hóa so với cách xếp thông thường.
+2. **Khởi động ấm** (`warm_start = "baseline"`, mặc định trong `configs/default.json`): lịch tham lam được đưa vào CP-SAT làm lời giải gợi ý (AddHint, ở mô hình một lần hoặc pha 1 của hai pha). Nếu hết giờ mà ILP không có lịch tốt hơn, solver trả lịch tham lam kèm cận dưới của lần chạy ILP, nên kết quả không bao giờ kém phương án đối chứng. Thông báo S10 ghi $Z$ trước và sau.
 
 ### A.8. Kiểm tra dữ liệu trước khi giải
 
@@ -453,7 +506,7 @@ Chẩn đoán luôn dùng CP-SAT, kể cả khi lần giải chính dùng PuLP +
 
 Sau khi có lời giải:
 
-1. Chia sinh viên của mỗi lượt vào từng phòng của lượt đó, theo thứ tự mã sinh viên, lấp đầy phòng lớn trước. Luôn làm được vì tổng sức chứa đã đủ (A-H3).
+1. Chia sinh viên của mỗi lượt vào từng phòng của lượt đó, theo thứ tự mã sinh viên, lấp đầy phòng lớn trước. Luôn làm được vì tổng sức chứa đã đủ (A-H3). Khi xếp lại (A.14), sinh viên được giữ ở phòng cũ trước nếu phòng đó vẫn thuộc lượt và còn chỗ, để việc giữ phòng (A-R2) có ý nghĩa thật với sinh viên.
 2. Ghép mỗi phòng với hai giám thị đã được xếp.
 3. Tính KPI theo định nghĩa trong scope (mục 7).
 4. Chạy validator: một chương trình độc lập với solver, kiểm tra lại từng ràng buộc cứng trên lời giải cuối cùng và báo vi phạm theo mã.
@@ -604,7 +657,7 @@ Khi thử trên `toy`, với $\rho_3$ bằng 10, 30, 50 hoặc 100 thì số sin
 - Bước 2. Với thời gian còn lại, giải trên toàn lịch, gợi ý (`AddHint` của CP-SAT) bằng lời giải bước 1, hoặc bằng lịch cũ nếu bước 1 không có lời giải. Lời giải bước 2 chỉ được dùng khi hàm mục tiêu khi xếp lại (Z cộng điểm phạt thay đổi) thấp hơn bước 1. Vì vậy kết quả không bao giờ kém lời giải cục bộ, và khi giải được hết (ví dụ `toy`) vẫn đạt tối ưu trên toàn lịch.
 - Lý do có bước 1: chỉ dùng gợi ý thì khi lịch cũ vi phạm nhiều ràng buộc cùng lúc, CP-SAT có thể không sửa từ gợi ý được. Với ba sự cố cùng lúc trên `large`, trong 45 giây CP-SAT trả về một lịch đổi 77 lượt và ảnh hưởng 985 trong 1000 sinh viên (A.13).
 - Trạng thái: lời giải của bước 1 chỉ tối ưu trong phạm vi đã mở lại nên được báo `FEASIBLE`. Chỉ bước 2 mới có thể báo `OPTIMAL` hoặc kết luận `INFEASIBLE`. Các bước được ghi trong thông báo I04.
-- Lịch cũ phải khớp dữ liệu: cùng môn, cùng danh sách sinh viên, cùng phòng và ca. Thêm môn hoặc thêm sinh viên sau khi công bố lịch nằm ngoài phạm vi của phiên bản này.
+- Thay đổi dữ liệu sau khi công bố lịch (thêm môn, sinh viên đăng ký thêm, sinh viên rút môn, hủy môn) được hỗ trợ. Lịch cũ được đối chiếu với dữ liệu mới: lượt của môn bị hủy và sinh viên đã rút bị bỏ khỏi lịch cũ; môn mới, môn có thêm sinh viên và môn có lượt cũ không còn sinh viên nào được thêm vào $C^{*}$ (phạm vi bước 1). Môn mới không có lượt cũ nên không chịu điểm phạt thay đổi. Mỗi thay đổi được báo bằng thông báo I05. Lịch cũ chỉ bị coi là của bộ dữ liệu khác (I03) khi dưới một nửa số cặp (môn, sinh viên) của nó còn trong dữ liệu, hoặc lịch cũ dùng phòng hay ca không có trong dữ liệu. Trong `summary`, số cặp (môn, sinh viên) mới đăng ký và đã rút được đếm riêng (`enrolments_added`, `enrolments_removed`); `students_affected` vẫn giữ cách đếm cũ, tức gồm cả các sinh viên này.
 - Nếu vô nghiệm (ví dụ sự cố làm mất phòng máy duy nhất), chạy chẩn đoán như ở A.8.
 
 #### Kết quả
@@ -702,7 +755,9 @@ $$
 m_t = \big\lvert \{\, r \in R^{M} : t \notin B^{R}_r \,\} \big\rvert, \qquad \bar{m}_t = \lfloor \rho \, m_t \rfloor
 $$
 
-Lớp học phòng thường không được xếp vào phòng máy, dù phòng máy còn trống. Lý do: phòng máy là nguồn lực khan hiếm, có kỹ thuật viên phụ trách và cần thời gian bảo trì (scope mục 2). Nếu nhóm muốn cho phép, chỉ cần đổi định nghĩa $R_k$ của $K^{V}$ thành $R^{V} \cup R^{M}$; các công thức còn lại giữ nguyên.
+Mặc định lớp học phòng thường không được xếp vào phòng máy, dù phòng máy còn trống. Lý do: phòng máy là nguồn lực khan hiếm, có kỹ thuật viên phụ trách và cần thời gian bảo trì (scope mục 2).
+
+Cấu hình `allow_lecture_in_lab = true` cho phép điều này: $R_k$ của $K^{V}$ đổi thành $\{\, r \in R^{V} \cup R^{M} : \sigma_r \ge n_k \,\}$. Để dự phòng phòng máy (B-S4) vẫn đúng nghĩa, $M_t$ được đếm theo loại phòng, tức mọi buổi học ở phòng máy, kể cả lớp lý thuyết: $M_t = \sum_{k} \sum_{r \in R_k \cap R^{M}} y_{k,r,t}$. Khi cờ tắt, $R_k \cap R^{M} = \emptyset$ với $k \in K^{V}$ nên công thức này trùng với định nghĩa ở B.4. Kiểm tra PB5 khi bật cờ so tổng nhu cầu của mọi lớp với tổng số cặp (phòng, ca) không bận, cộng kiểm tra riêng cho phòng máy. Validator (B-H4) đọc cùng cờ này.
 
 ### B.4. Biến quyết định
 
@@ -870,6 +925,8 @@ Giải toàn bộ mô hình một lần bằng CP-SAT, cùng giới hạn thời
 | `large` | 120 | 15 | 43 nghìn |
 
 Số biến thật nhỏ hơn nhiều, vì mỗi lớp chỉ có biến với phòng đúng loại và đủ chỗ. Ví dụ lớp thực hành chỉ có biến với 3–4 phòng máy.
+
+Bộ `medium_b` và `large_b` chỉ dùng khoảng 40% số ca của phòng thường nên giải trong vài giây. Để thử khả năng mở rộng thật sự, có thêm bộ căng `tight_b` (`python -m src.generator --size tight_b --seed 1 --out data/tight_b`): tài nguyên của `medium`, 120 lớp, 20 nhóm, 167 buổi/tuần, phòng thường dùng 74% và phòng máy dùng 80% số ca rảnh.
 
 Hậu xử lý đơn giản hơn A.10, vì không có sinh viên cụ thể và không có giám thị:
 

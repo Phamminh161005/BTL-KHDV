@@ -1,4 +1,5 @@
-"""Xếp lại lịch thi khi có sự cố: phòng hỏng, giảng viên bận đột xuất (model_spec A.14).
+"""Xếp lại lịch thi khi có sự cố: phòng hỏng, giảng viên bận đột xuất (model_spec A.14), và khi dữ liệu thay đổi
+sau khi công bố lịch: thêm môn, thêm hoặc bớt sinh viên đăng ký, hủy môn.
 
 Cách chạy:
     py -3.12 -m src.reschedule --data data/toy --base tests/reference/toy_schedule.json \
@@ -85,8 +86,21 @@ def parse_incident(text: str) -> dict:
 
 # ---------------------------------------------------------------- lịch cũ
 
-def base_solution(instance: Instance, base: dict, messages: list[Message]) -> Optional[Solution]:
-    """Dựng lại lời giải thô (x, u, q, w) từ nội dung schedule.json của lịch cũ. Lỗi báo I03."""
+# Lịch cũ được coi là của bộ dữ liệu khác (I03) khi ít hơn tỷ lệ này các cặp (môn, sinh viên) của nó còn trong dữ liệu
+MIN_BASE_OVERLAP = 0.5
+
+
+def base_solution(instance: Instance, base: dict, messages: list[Message],
+                  changed: Optional[set[str]] = None) -> Optional[Solution]:
+    """Dựng lại lời giải thô (x, u, q, w) từ nội dung schedule.json của lịch cũ. Lỗi báo I03.
+
+    Dữ liệu được phép thay đổi sau khi công bố lịch (model_spec A.14, "Thay đổi dữ liệu"):
+    - môn mới (có trong dữ liệu, không có trong lịch cũ), sinh viên mới đăng ký thêm vào một môn;
+    - môn bị hủy, sinh viên rút khỏi môn: bị bỏ khỏi lịch cũ.
+    Mỗi thay đổi được báo I05. Các môn mới, môn có thêm sinh viên và môn có lượt cũ bị trống được thêm vào
+    `changed` (nếu truyền): bước xếp lại cục bộ phải mở lại các môn này.
+    Lịch cũ chỉ bị coi là của bộ dữ liệu khác khi phần lớn cặp (môn, sinh viên) không còn trong dữ liệu."""
+    changed = set() if changed is None else changed
     sittings_json = base.get("sittings") if isinstance(base, dict) else None
     if not isinstance(sittings_json, list) or not sittings_json:
         messages.append(Message("I03", "error", "Lịch cũ không có lượt thi nào (trạng thái "
@@ -95,6 +109,8 @@ def base_solution(instance: Instance, base: dict, messages: list[Message]) -> Op
     slot_set = set(instance.slots)
     sittings, proctoring = [], {}
     seen_students: dict[str, set] = {c: set() for c in instance.courses}
+    dropped_courses: set[str] = set()
+    base_pairs = 0
     for item in sittings_json:
         try:
             c = item["course_id"]
@@ -117,8 +133,9 @@ def base_solution(instance: Instance, base: dict, messages: list[Message]) -> Op
             messages.append(Message("I03", "error", "Lịch cũ sai định dạng (data_schema mục 7.3)"))
             return None
         if c not in instance.courses:
-            messages.append(Message("I03", "error", f"Lịch cũ có môn {c} không có trong dữ liệu"))
-            return None
+            dropped_courses.add(c)
+            base_pairs += sum(len(e.get("students", [])) for e in room_entries)
+            continue
         if start not in slot_set:
             messages.append(Message("I03", "error", f"Lịch cũ có lượt {item.get('sitting_id')} ở ca không có trong "
                                                     "slots.csv"))
@@ -136,13 +153,44 @@ def base_solution(instance: Instance, base: dict, messages: list[Message]) -> Op
                         proctoring.setdefault((r, t), []).extend(entry.get("proctors", []))
             students.extend(entry.get("students", []))
         seen_students[c].update(students)
+        base_pairs += len(students)
         sittings.append(Sitting(c, start, rooms, sorted(students)))
-    for c, course in instance.courses.items():
-        if seen_students[c] != course.students:
-            messages.append(Message("I03", "error", f"Danh sách sinh viên môn {c} trong lịch cũ khác với "
-                                                    "enrollments.csv; lịch cũ không thuộc bộ dữ liệu này"))
-            return None
-    return Solution(sittings, proctoring)
+
+    kept_pairs = sum(len(seen_students[c] & course.students) for c, course in instance.courses.items())
+    if base_pairs and kept_pairs < MIN_BASE_OVERLAP * base_pairs:
+        messages.append(Message("I03", "error", f"Chỉ {kept_pairs}/{base_pairs} cặp (môn, sinh viên) của lịch cũ còn "
+                                                "trong dữ liệu; lịch cũ không thuộc bộ dữ liệu này"))
+        return None
+    if not sittings:
+        messages.append(Message("I03", "error", "Không môn nào của lịch cũ còn trong dữ liệu"))
+        return None
+    if dropped_courses:
+        messages.append(Message("I05", "info", f"Môn bị hủy, bỏ khỏi lịch cũ: {', '.join(sorted(dropped_courses))}"))
+    new_courses = sorted(c for c in instance.courses if c not in {st.course_id for st in sittings})
+    if new_courses:
+        messages.append(Message("I05", "info", f"Môn mới chưa có trong lịch cũ, sẽ được xếp: {', '.join(new_courses)}"))
+        changed.update(new_courses)
+    for c, course in sorted(instance.courses.items()):
+        if c in new_courses:
+            continue
+        added = course.students - seen_students[c]
+        removed = seen_students[c] - course.students
+        if removed:
+            messages.append(Message("I05", "info", f"Môn {c}: {len(removed)} sinh viên rút khỏi môn, bỏ khỏi lịch cũ"))
+        if added:
+            messages.append(Message("I05", "info", f"Môn {c}: {len(added)} sinh viên đăng ký thêm, mở lại môn này "
+                                                   "khi xếp lại"))
+            changed.add(c)
+    cleaned = []
+    for st in sittings:
+        keep = [i for i in st.students if i in instance.courses[st.course_id].students]
+        if not keep:
+            changed.add(st.course_id)       # lượt cũ không còn sinh viên nào: phải xếp lại môn này
+            continue
+        cleaned.append(Sitting(st.course_id, st.start, st.rooms, keep))
+    kept_cells = {(r, t) for st in cleaned for r in st.rooms for t in instance.covered(st.course_id, st.start)}
+    proctoring = {cell: gs for cell, gs in proctoring.items() if cell in kept_cells}
+    return Solution(cleaned, proctoring)
 
 
 # ---------------------------------------------------------------- phạm vi xếp lại
@@ -160,21 +208,22 @@ def conflicting_courses(instance: Instance, base: Solution) -> set[str]:
     return hit
 
 
-def reschedule_scopes(instance: Instance, base: Solution, incidents: list[dict]) -> list[tuple[str, set[str]]]:
+def reschedule_scopes(instance: Instance, base: Solution, incidents: list[dict],
+                      changed: frozenset[str] = frozenset()) -> list[tuple[str, set[str]]]:
     """Các phạm vi xếp lại, từ hẹp đến rộng (model_spec A.14). Mỗi phạm vi là tập môn được thay đổi; các môn còn
     lại giữ nguyên như lịch cũ. Phạm vi hẹp vô nghiệm thì mới mở rộng.
 
-    1. Các môn bị sự cố chạm vào.
+    1. Các môn bị sự cố chạm vào, cộng các môn có dữ liệu thay đổi (`changed`: môn mới, môn có thêm sinh viên).
     2. Thêm mọi môn có lượt thi vào ngày có sự cố hoặc ngày của các lượt bị chạm vào.
     3. Toàn bộ lịch.
     """
     everything = set(instance.courses)
-    touched = conflicting_courses(instance, base)
+    touched = conflicting_courses(instance, base) | (set(changed) & everything)
     days = {dt.date.fromisoformat(inc["date"]) for inc in incidents}
     days |= {st.start[0] for st in base.sittings if st.course_id in touched}
     same_day = touched | {st.course_id for st in base.sittings if st.start[0] in days}
     scopes, seen = [], []
-    for label, free in (("các môn bị sự cố chạm vào", touched), ("các môn thi cùng ngày với sự cố", same_day),
+    for label, free in (("các môn bị sự cố hoặc thay đổi dữ liệu chạm vào", touched), ("các môn thi cùng ngày với sự cố", same_day),
                         ("toàn bộ lịch", everything)):
         if free not in seen:
             scopes.append((label, free))
@@ -276,6 +325,10 @@ def diff_schedules(old: dict, new: dict) -> tuple[list[dict], dict]:
         "sittings_removed": count("removed"),
         "sittings_added": count("added"),
         "students_affected": len({i for (c, i) in set(old_at) | set(new_at) if old_at.get((c, i)) != new_at.get((c, i))}),
+        # Trong students_affected đã gồm các cặp (môn, sinh viên) chỉ có ở một lịch; đếm riêng để phân biệt
+        # đăng ký mới / rút môn (thay đổi dữ liệu, model_spec A.14) với sinh viên bị đổi chỗ thi.
+        "enrolments_added": len(set(new_at) - set(old_at)),
+        "enrolments_removed": len(set(old_at) - set(new_at)),
         "proctors_affected": len({g for g in set(old_duties) | set(new_duties)
                                   if old_duties.get(g, set()) != new_duties.get(g, set())}),
     }
@@ -289,7 +342,8 @@ def _total_cost(result, weights: dict) -> int:
     return result.objective + sum(weights[k] * v for k, v in (result.change_penalties or {}).items())
 
 
-def _solve_in_scopes(instance: Instance, config: dict, base: Solution, incidents: list[dict], solve):
+def _solve_in_scopes(instance: Instance, config: dict, base: Solution, incidents: list[dict], solve,
+                     changed: frozenset[str] = frozenset()):
     """Xếp lại hai bước trong cùng giới hạn reschedule.time_limit_sec (model_spec A.14).
 
     Bước 1, xếp lại cục bộ: giải lần lượt từ phạm vi hẹp đến rộng, các môn ngoài phạm vi giữ nguyên như lịch cũ,
@@ -301,7 +355,7 @@ def _solve_in_scopes(instance: Instance, config: dict, base: Solution, incidents
     weights = config["reschedule"]["weights"]
     started = time.monotonic()
     deadline = started + float(config["time_limit_sec"])
-    scopes = reschedule_scopes(instance, base, incidents)
+    scopes = reschedule_scopes(instance, base, incidents, changed)
     everything = frozenset(instance.courses)
     notes, local, label, free = [], None, None, set()
     for label, free in scopes:
@@ -334,6 +388,9 @@ def _solve_in_scopes(instance: Instance, config: dict, base: Solution, incidents
                                                 "giữ lời giải cục bộ"))
             local.status = "FEASIBLE"     # chỉ tối ưu trong phạm vi cục bộ
             result = local
+    elif result is not None and not notes:
+        notes.append(Message("I04", "info", "Các môn bị sự cố hoặc thay đổi dữ liệu chạm vào đã gồm toàn bộ lịch: "
+                                            "bỏ qua bước 1, giải trên toàn lịch với lịch cũ làm gợi ý"))
     elif result is None:
         # Hết thời gian trước khi giải được trên toàn lịch; phạm vi hẹp vô nghiệm không chứng minh được gì.
         result = SolveResult(status="UNKNOWN", solve_time_sec=0.0)
@@ -361,6 +418,7 @@ def reschedule(data_dir: str, base_schedule_path: str, incidents: list[dict], co
     config = dict(loaded.config, strategy="single")
     instance = loaded.instance
     base, applied, base_json = None, [], None
+    changed: set[str] = set()
     if loaded.ok:
         try:
             with open(base_schedule_path, encoding="utf-8-sig") as f:
@@ -368,17 +426,23 @@ def reschedule(data_dir: str, base_schedule_path: str, incidents: list[dict], co
         except (OSError, UnicodeError, json.JSONDecodeError) as e:
             messages.append(Message("I03", "error", f"Không đọc được lịch cũ: {e}"))
         else:
-            base = base_solution(instance, base_json, messages)
+            base = base_solution(instance, base_json, messages, changed)
         applied = apply_incidents(instance, incidents, messages)
     has_error = any(m.level == "error" for m in messages)
 
     result = None
     if not has_error:
         config["time_limit_sec"] = config["reschedule"]["time_limit_sec"]
-        result = _solve_in_scopes(instance, config, base, applied, solve)
+        result = _solve_in_scopes(instance, config, base, applied, solve, frozenset(changed))
         if result.status == "INFEASIBLE":
             result.messages += diagnose(instance, config)
-    schedule = build_schedule(instance if not has_error else None, config, messages, result, dataset)
+    # Khi chia sinh viên vào phòng, giữ sinh viên ở phòng cũ nếu được (khớp với điểm phạt đổi phòng A-R2)
+    previous = None
+    if base is not None and isinstance(base_json, dict):     # lịch cũ đã qua kiểm tra của base_solution
+        previous = {(st["course_id"], i): room.get("room_id")
+                    for st in base_json["sittings"] for room in st["rooms"] for i in room.get("students", [])}
+    schedule = build_schedule(instance if not has_error else None, config, messages, result, dataset,
+                              previous=previous)
 
     changes, summary = ([], None)
     if base_json is not None and schedule["sittings"]:
@@ -389,6 +453,7 @@ def reschedule(data_dir: str, base_schedule_path: str, incidents: list[dict], co
     schedule["reschedule"] = {
         "base_schedule": os.path.basename(base_schedule_path),
         "incidents": applied,
+        "data_changes": sorted(changed),
         "change_penalties": change_penalties,
         "change_cost": (sum(weights[k] * v for k, v in change_penalties.items()) if change_penalties else None),
         "summary": summary,

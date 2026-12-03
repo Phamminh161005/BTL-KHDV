@@ -45,8 +45,9 @@ def read_problem_b(folder: str, config: dict, messages: list[Message]) -> LoadRe
     """Đọc dữ liệu khi cấu hình đã được đọc. Gom hết thông báo, không dừng ở lỗi đầu tiên."""
     rd = _Reader(messages)
     name = os.path.basename(os.path.normpath(folder))
-    if config["strategy"] == "two_phase":
-        rd.add("D12", "error", "Bài toán B chỉ dùng chiến lược single, không dùng two_phase", "config.json")
+    if config["strategy"] in ("two_phase", "lns"):
+        rd.add("D12", "error", f"Bài toán B chỉ dùng chiến lược single, không dùng {config['strategy']}",
+               "config.json")
 
     data: dict[str, Optional[list[Row]]] = {}
     for fname in SCHEMA_B:
@@ -281,13 +282,15 @@ def _precheck_b(rd: _Reader, name, slots, rooms, classes, lecturers, groups, con
         classes=classes,
         lecturers=lecturers,
         groups={h: sorted(ks) for h, ks in sorted(groups.items())},
+        allow_lecture_in_lab=bool(config.get("allow_lecture_in_lab", False)),
     )
     fname = "classes.csv"
     num_days = len(instance.days)
     for class_id, cls in classes.items():
         room_ids = instance.rooms_for(class_id)
         if not room_ids:
-            kind = "phòng máy" if cls.needs_lab else "phòng thường"
+            kind = ("phòng máy" if cls.needs_lab
+                    else "phòng thường hay phòng máy" if instance.allow_lecture_in_lab else "phòng thường")
             rd.add("PB1", "error", f"Lớp {class_id} ({cls.size} sinh viên) không có {kind} nào đủ chỗ",
                    fname, cls.source_line)
             continue
@@ -312,10 +315,18 @@ def _precheck_b(rd: _Reader, name, slots, rooms, classes, lecturers, groups, con
             rd.add("PB4", "error", f"Nhóm {group_id} có {need} buổi bắt buộc/tuần, nhiều hơn {len(instance.slots)} "
                                    f"ca trong tuần", "class_groups.csv")
 
-    for room_type, label in (("lab", "phòng máy"), ("normal", "phòng thường")):
-        need = sum(cls.sessions for cls in classes.values() if cls.room_type == room_type)
-        supply = sum(len([t for t in instance.slots if t not in room.busy])
-                     for room in rooms.values() if room.room_type == room_type)
+    def supply_of(types):
+        return sum(len([t for t in instance.slots if t not in room.busy])
+                   for room in rooms.values() if room.room_type in types)
+    lab_need_pb5 = sum(cls.sessions for cls in classes.values() if cls.needs_lab)
+    normal_need = sum(cls.sessions for cls in classes.values() if not cls.needs_lab)
+    checks = [(lab_need_pb5, supply_of({"lab"}), "phòng máy")]
+    if instance.allow_lecture_in_lab:
+        # Lớp lý thuyết dùng được cả phòng máy: tổng nhu cầu so với tổng cặp (phòng, ca) không bận
+        checks.append((lab_need_pb5 + normal_need, supply_of({"lab", "normal"}), "phòng (thường và máy)"))
+    else:
+        checks.append((normal_need, supply_of({"normal"}), "phòng thường"))
+    for need, supply, label in checks:
         if need > supply:
             rd.add("PB5", "error", f"Cần {need} buổi {label}/tuần nhưng chỉ có {supply} cặp ({label}, ca) không bận")
 

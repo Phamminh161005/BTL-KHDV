@@ -1,5 +1,6 @@
 {
-  "strategy": "single",
+  "strategy": "auto",
+  "warm_start": "baseline",
   "time_limit_sec": 300,
   "num_workers": 8,
   "random_seed": 0,

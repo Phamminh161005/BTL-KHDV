@@ -1,0 +1,61 @@
+{
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+  "ortools": "9.15.6755",
+  "num_workers": 8,
+  "dataset_generation": {
+    "tight_b": {
+      "size": "tight_b",
+      "seed": 1,
+      "classes": 120,
+      "groups": 20,
+      "rooms": 10,
+      "lab_rooms": 3,
+      "lecturers": 24,
+      "num_sessions": 167,
+      "lab_sessions": 53,
+      "room_utilization_lab": 0.803030303030303,
+      "room_utilization_normal": 0.7402597402597403,
+      "resource_sha256": {
+        "rooms.csv": "8f935e67b5c829007ca4fb54e03c8b3a358b2e361916625310887ca0f9ea29ef",
+        "lecturers.csv": "5d4f20b56b035bf1a4c2d07463ba22087de5f7ac72393c553d1f85a693868420"
+      },
+      "pb_messages": []
+    }
+  },
+  "solver_seeds": [
+    0
+  ],
+  "time_limit_sec": 300,
+  "started_at_utc": "2026-11-24T09:58:04Z",
+  "input_sha256": {
+    "tight_b": {
+      "class_groups.csv": "0bc64ee59269fc3ffb7a70b64b59eebe97490998d67388300bac54e3fe543bbc",
+      "classes.csv": "707af8b69cca83e61c71cce6e32f9e94e72ebc1f595167baf52fc8e0ab8b7826",
+      "lecturers.csv": "5d4f20b56b035bf1a4c2d07463ba22087de5f7ac72393c553d1f85a693868420",
+      "preferences.csv": "bd409da25453b6053b41c7a6717f89a870ff4dd745d1a88ed66fb61c6d7a80b3",
+      "rooms.csv": "8f935e67b5c829007ca4fb54e03c8b3a358b2e361916625310887ca0f9ea29ef",
+      "week_slots.csv": "e744052a100086ab483a26d02ac1b0943d3f35bb41c0953ee61f1e480a42d66d",
+      "week_unavailability.csv": "5f1b214587a8b224301b7667be8c0997c15256b61bc1e23cb65dd0bdf6ded5f9"
+    }
+  },
+  "runs": [
+    {
+      "dataset": "tight_b",
+      "seed": 0,
+      "b_s4_weight": 30,
+      "result": "runs_b/tight_b_seed0_s4_30.json",
+      "status": "OPTIMAL",
+      "solve_time_sec": 12.681340222000017
+    },
+    {
+      "dataset": "tight_b",
+      "seed": 0,
+      "b_s4_weight": 0,
+      "result": "runs_b/tight_b_seed0_s4_0.json",
+      "status": "OPTIMAL",
+      "solve_time_sec": 13.421516747000169
+    }
+  ],
+  "elapsed_sec": 26.146344900131226
+}

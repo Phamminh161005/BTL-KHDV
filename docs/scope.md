@@ -111,6 +111,13 @@ Giám thị:
 - Giờ học lý thuyết và thực hành của cùng một học phần được tách thành các lớp riêng.
 - Lịch học được xếp trước khi sinh viên đăng ký, nên không thể kiểm tra trùng lịch theo từng sinh viên. Thay vào đó, mỗi lớp được gắn với khóa và ngành; các lớp bắt buộc của cùng một khóa, cùng một ngành không được trùng ca (ràng buộc B-H7).
 
+### 4.4b. Quan hệ giữa bài toán A và bài toán B
+
+Hai bài toán dùng chung dữ liệu phòng và giảng viên nhưng được giải độc lập, không có ràng buộc nối giữa hai mô hình. Đây là giả định có chủ ý:
+
+- Lịch học tuần (B) áp dụng cho các tuần học trong học kỳ; đợt thi (A) diễn ra sau khi kết thúc các tuần học. Hai lịch không dùng phòng trong cùng một khoảng thời gian, nên không tranh chấp phòng hay phòng máy.
+- Nếu khoa tổ chức thi xen kẽ với tuần học (ví dụ thi giữa kỳ), có thể nối hai bài toán bằng cách đưa các buổi học đã xếp của B vào lịch bận phòng và giảng viên của A (`unavailability.csv`), không cần đổi mô hình.
+
 ### 4.5. Khi không xếp được lịch
 
 Với một số bộ dữ liệu, có thể không tồn tại lịch nào thỏa hết ràng buộc cứng. Hệ thống không được im lặng hoặc trả về lịch sai, mà phải:
@@ -189,6 +196,8 @@ Với lượt thi chiếm 2 ca, các ràng buộc A-H2, A-H4, A-H6 và A-H8 áp 
 | Tỷ lệ lấp đầy chỗ ngồi | Lãng phí tài nguyên (Ch.5) | Càng cao càng tốt |
 | Thời gian tạo lịch | Năng suất dịch vụ | < 5 phút với bộ `large` |
 | Thời gian xếp lại khi có sự cố | Khả năng phục hồi dịch vụ | < 1 phút |
+| Xác suất phải chờ, thời gian chờ nếu không xếp lịch (Erlang C) | Lợi ích của xếp lịch trước (Ch. hàng đợi) | Tính bằng `src/service_analysis.py` |
+| Yêu cầu phòng máy đột xuất bị từ chối mỗi tuần (Erlang B), số phòng dự phòng tối ưu (newsvendor) | Dự phòng phòng máy (Ch. tồn kho) | Tính bằng `src/service_analysis.py` |
 
 ## 8. Công nghệ
 

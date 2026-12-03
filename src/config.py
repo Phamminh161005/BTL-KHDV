@@ -10,10 +10,17 @@ from src.instance import Message
 
 DEFAULT_CONFIG: dict = {
     "problem": "A",                 # "A" lịch thi, "B" lịch học theo tuần (data_schema mục 9.8)
-    "strategy": "single",
+    # "single", "two_phase", "auto" (chọn theo số môn) hoặc "lns" (tìm kiếm lân cận lớn), model_spec A.7.
+    # Mặc định trùng configs/default.json, để
+    # một file cấu hình tự viết mà thiếu khóa này vẫn chạy được dữ liệu lớn.
+    "strategy": "auto",
     "time_limit_sec": 300,
     "num_workers": 8,
     "random_seed": 0,
+    # Danh sách seed để chạy nhiều lần và giữ lời giải tốt nhất (bài A); null hoặc một seed: chạy một lần
+    "seeds": None,
+    # Bài A: "baseline" thì lấy lịch tham lam của src/baseline.py làm lời giải gợi ý cho ILP (khởi động ấm)
+    "warm_start": "baseline",
     "proctors_per_room": 2,
     "forbid_own_course": False,
     "written_capacity_ratio": 0.5,
@@ -22,6 +29,8 @@ DEFAULT_CONFIG: dict = {
                 "B-S1": 1, "B-S2": 50, "B-S3": 100, "B-S4": 30},
     # Bài toán B: ngưỡng sử dụng phòng máy rho của B-S4 (model_spec B.6)
     "lab_reserve_ratio": 0.85,
+    # Bài toán B: cho phép lớp lý thuyết học ở phòng máy (model_spec B.3); mặc định không
+    "allow_lecture_in_lab": False,
     # Xếp lại khi có sự cố (model_spec A.14, B.9)
     "reschedule": {
         "time_limit_sec": 45,
@@ -42,7 +51,11 @@ def _is_number(x) -> bool:
 _VALIDATORS = {
     "problem": lambda x: x in ("A", "B"),
     "lab_reserve_ratio": lambda x: _is_number(x) and 0 < x <= 1,
-    "strategy": lambda x: x in ("single", "two_phase"),
+    "strategy": lambda x: x in ("single", "two_phase", "auto", "lns"),
+    "seeds": lambda x: x is None or (isinstance(x, list) and len(x) >= 1
+                                     and all(_is_int(v) and v >= 0 for v in x)),
+    "allow_lecture_in_lab": lambda x: isinstance(x, bool),
+    "warm_start": lambda x: x in (None, "baseline"),
     "time_limit_sec": lambda x: _is_number(x) and x > 0,
     "num_workers": lambda x: _is_int(x) and x >= 1,
     "random_seed": lambda x: _is_int(x) and x >= 0,

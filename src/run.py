@@ -4,6 +4,7 @@ Cách chạy:
     py -3.12 -m src.run --data data/toy
     py -3.12 -m src.run --problem B --data data/toy_b --config configs/problem_b.json
     py -3.12 -m src.run --data data/toy --solver pulp
+    py -3.12 -m src.run --data data/medium --solver baseline --out output/medium/baseline.json   # đối chứng
     py -3.12 -m src.run --data data/toy --no-diagnose      # không chẩn đoán khi vô nghiệm
     py -3.12 -m src.run --data data/medium --config configs/default.json --out output/medium/schedule.json
 """
@@ -21,6 +22,7 @@ from src.schedule import build_schedule, write_schedule
 SOLVERS = {
     "cp-sat": "src.exam_solver",
     "pulp": "src.exam_solver_pulp",
+    "baseline": "src.baseline",      # phương án đối chứng tham lam, không tối ưu
 }
 DEFAULT_CONFIG_PATH = "configs/default.json"
 

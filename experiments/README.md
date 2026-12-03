@@ -172,7 +172,7 @@ Lý do `two_phase` tốt hơn: pha 1 không có biến giám thị nên mô hìn
 
 Trên dữ liệu nhỏ, `two_phase` chứng minh được tối ưu `toy` trong khoảng 4 giây, so với 12 giây của `single`. Trên `toy_gen`, `two_phase` cho cùng Z = 3650 với `single` nhưng chỉ là `FEASIBLE`: cận dưới của pha 1 là 3630 vì pha 1 bỏ A-S5, mà lịch tối ưu có A-S5 = 1 (trọng số 20), nên cận không bao giờ chạm 3650.
 
-Trên `medium` và `large`, cận dưới của cả hai chiến lược đều âm, nên gap bằng 1: không lần nào chứng minh được gì về chất lượng lời giải. Vì vậy chỉ so sánh hai chiến lược bằng Z, không bằng gap. Dao động giữa các seed khá lớn (`two_phase` trên `medium`: 12268–14231), nên số lần chạy cho mỗi tổ hợp không nên ít hơn 3.
+Trên `medium` và `large`, cận dưới của cả hai chiến lược đều âm, nên gap bằng 1: không lần nào chứng minh được gì về chất lượng lời giải. Vì vậy chỉ so sánh hai chiến lược bằng Z, không bằng gap. (Đã sửa sau đợt đo này: cận dưới báo ra nay lấy max với cận tĩnh của `src/bounds.py`, nên không còn âm; gap đo lại khoảng 0,89 với `medium` và 0,96 với `large`, xem mục "Bổ sung" cuối file.) Dao động giữa các seed khá lớn (`two_phase` trên `medium`: 12268–14231), nên số lần chạy cho mỗi tổ hợp không nên ít hơn 3.
 
 ### 6.2. CP-SAT so với PuLP/CBC
 
@@ -189,7 +189,7 @@ CBC tìm được lời giải tốt cho dữ liệu nhỏ, nhưng có lần tr�
 - `medium` và `large`: dùng `two_phase`.
 - Dữ liệu nhỏ: giữ `single`, vì chứng minh được tối ưu trong vài chục giây.
 
-Mặc định trong `configs/default.json` vẫn là `single`: các kiểm thử dựa trên lời giải tối ưu của `toy` (2391) cần `single`, và người dùng chọn `two_phase` trong giao diện hoặc cấu hình khi chạy dữ liệu lớn.
+Mặc định trong `configs/default.json` nay là `auto`: từ 15 môn trở lên dùng `two_phase`, ít hơn dùng `single` (model_spec A.7). Vì vậy `toy` vẫn giải bằng `single` và các kiểm thử dựa trên lời giải tối ưu 2391 không đổi, còn `medium`/`large` tự dùng `two_phase` như kết luận ở trên.
 
 ### 6.4. Xếp lại khi có sự cố
 
@@ -529,9 +529,113 @@ bộ dữ liệu lịch học thực tế.
 
 ### Xem kết quả trên giao diện
 
-Tab "Thực nghiệm B" (`app/experiments_b.py`) đọc đúng hai file `perf_b.csv` và `lab_reserve_b.csv` ở trên,
+Tab "Thực nghiệm → Thực nghiệm bài B" (`app/experiments_b.py`) đọc đúng hai file `perf_b.csv` và `lab_reserve_b.csv` ở trên,
 không chạy solver. Thiếu cột bắt buộc thì bỏ qua cả file; dòng sai giá trị (số âm, không phải số,
 `room_change_only + must_move` khác `lab_sessions`) bị bỏ qua kèm cảnh báo số dòng. Bảng so sánh ghép lượt
 B-S4 = 0 với lượt B-S4 > 0 cùng bộ dữ liệu và seed, rồi lấy trung bình theo bộ dữ liệu. Không so sánh
 objective giữa hai lượt vì hai hàm mục tiêu khác trọng số. Ô "Dùng dữ liệu mẫu tổng hợp" đọc
 `experiments/samples/`, là số liệu bịa chỉ để xem giao diện, không phải kết quả đo.
+
+## Bổ sung: cận dưới bài A, bộ căng tight_b, phân tích hàng đợi và tồn kho
+
+Các số đo dưới đây chạy trên một máy 2 nhân (CP-SAT vẫn đặt 8 luồng như cấu hình), khác máy 8 luồng của các mục trên. Muốn so sánh trực tiếp với `perf.csv` thì phải chạy lại cả hai trên cùng một máy.
+
+### Cận dưới và gap của bài A (`experiments/results/perf_bound.csv`)
+
+Lệnh: `python -m experiments.bound_check --datasets medium large --strategies two_phase --seeds 0`.
+
+| Dữ liệu | Z | Cận dưới báo ra | Cận tĩnh | Gap | Thời gian (s) |
+|---|---:|---:|---:|---:|---:|
+| `medium` | 14567 | 1598 | 1598 | 0,890 | 240,7 |
+| `large` | 41770 | 1632 | 1632 | 0,961 | 242,5 |
+
+- Trước đây cận dưới CP-SAT báo bị âm nên gap luôn bằng 1. Nay cận dưới là max(cận CP-SAT, cận tĩnh của `src/bounds.py`), luôn ≥ 0, và gap so sánh được giữa các lần chạy.
+- Cận tĩnh chỉ chặn được P3, P4, P6 (phòng, chỗ trống, số lượt). Phần lớn Z của `medium`/`large` là P1, P2 (sinh viên thi dày), nên gap còn khoảng 0,9. Muốn thu hẹp gap cần cận cho P1, P2, ví dụ từ số môn tối thiểu mỗi sinh viên phải thi trong 12 ngày; đây là hướng phát triển.
+- Thử đưa cận vào mô hình (khai báo P_k thành biến có cận dưới) đã bị loại: cùng máy, `medium`, `two_phase`, 150 giây, Z = 26826 so với 15201 của bản gốc. Bản cuối không đổi mô hình; đo lại cùng điều kiện được Z = 15977, chênh lệch so với 15201 là do CP-SAT nhiều luồng không tất định.
+
+### Bộ căng tight_b (`experiments/results/tight_b/`)
+
+Lệnh: `python -m experiments.perf_b --datasets tight_b --out experiments/results/tight_b --seeds 0`. Dữ liệu: tài nguyên của `medium`, 120 lớp, 20 nhóm, 167 buổi/tuần; phòng thường dùng 74%, phòng máy dùng 80% số ca rảnh (so với khoảng 40% và 73% của `medium_b`).
+
+| B-S4 | Trạng thái | Z | Thời gian (s) | Buổi máy chỉ cần đổi phòng | Buổi máy phải dời ca | Ca không còn dự phòng |
+|---:|---|---:|---:|---:|---:|---:|
+| 30 | OPTIMAL | 2875 | 12,7 | 24 | 29 | 11 |
+| 0 | OPTIMAL | 2545 | 13,4 | 15 | 38 | 14 |
+
+Mô hình B vẫn chứng minh tối ưu trong khoảng 13 giây khi phòng dùng gần hết công suất, nên KPI "dưới 5 phút" vẫn đạt với dữ liệu căng. Ở mức tải này B-S4 vẫn có giá trị: số buổi máy phải dời ca khi hỏng phòng giảm từ 38 xuống 29.
+
+### Hàng đợi và tồn kho (`src/service_analysis.py`)
+
+Lệnh: `python -m src.service_analysis --data data/<bộ B>`. Tham số mặc định: 0,3 yêu cầu đột xuất mỗi ca, xác suất một phòng máy hỏng 5% mỗi ca, chi phí thiếu dự phòng 80 (B-R1 − B-R2), chi phí một ca phòng máy bỏ trống 15.
+
+| Bộ | rho phòng máy | P(chờ) nếu không xếp lịch (Erlang C) | Chờ TB, M/M/c (ca) | Chờ TB, M/D/c xấp xỉ (ca) | Ca không còn phòng máy trống | Yêu cầu đột xuất bị từ chối/tuần (Erlang B) |
+|---|---:|---:|---:|---:|---:|---:|
+| `medium_b` | 72,7% | 53,3% | 0,71 | 0,36 | 6 | 3,05 |
+| `tight_b` | 80,3% | 65,2% | 1,20 | 0,60 | 11 | 4,20 |
+
+Một buổi học dài đúng một ca nên thời gian phục vụ cố định; M/M/c (phục vụ theo phân phối mũ) ước lượng chờ cao hơn thực tế, cột M/D/c dùng xấp xỉ Allen-Cunneen Wq(M/D/c) ≈ Wq(M/M/c)/2 (đúng chính xác khi c = 1). P(chờ) Erlang C cũng là của M/M/c nên chỉ là ước lượng. Erlang B không phụ thuộc phân phối thời gian phục vụ nên áp dụng trực tiếp.
+
+- Erlang C: với cùng nhu cầu, nếu cấp phòng máy theo kiểu ai đến trước dùng trước thì hơn một nửa yêu cầu phải chờ. Lịch xếp trước bằng ILP đưa thời gian chờ về 0, đó là giá trị dịch vụ của bài B.
+- Newsvendor: mô hình chỉ tính phòng *đang có lớp* bị hỏng là nhu cầu (Binomial(m − R, p)), và phòng dự phòng cũng có thể hỏng (Binomial(R, p)); R được chọn bằng cách duyệt R = 0..m theo chi phí kỳ vọng, đã đối chiếu với mô phỏng Monte Carlo (`tests/test_service_analysis.py`). Với tham số mặc định, số phòng dự phòng tối ưu là 0 khi mỗi ca có tối đa 3 phòng máy rảnh, và là 1 khi có 4 phòng (rho* = 0,75). Vậy ngưỡng 0,85 của B-S4 thận trọng hơn mức tối ưu theo chi phí với `medium_b`, và hợp lý với 4 phòng máy (`large_b`). Kết luận nhạy với xác suất hỏng và tỷ lệ chi phí; giao diện (tab "B. Lịch học tuần → 2. Phân tích phòng máy") cho phép đổi các tham số này.
+
+## Bổ sung: so sánh với phương án đối chứng (`experiments/results/baseline.csv`)
+
+Câu hỏi: tối ưu hóa bằng ILP giúp được bao nhiêu so với cách xếp lịch thông thường? Phương án đối chứng là thuật toán tham lam DSatur (`src/baseline.py`, model_spec A.7): môn khó xếp trước, mỗi môn vào ca hợp lệ làm Z tăng ít nhất, không quay lại sửa môn đã xếp. Đây là phương án "người xếp tay cẩn thận", không phải phương án cố ý yếu: nó cũng dùng đúng trọng số của Z khi chọn ca.
+
+Lệnh: `python -m experiments.baseline_compare` (ILP: seed 0, 300 giây, cùng máy 2 nhân như mục bổ sung trên). Mọi lịch đều được validator kiểm tra (0 vi phạm ràng buộc cứng ở cả 12 lần chạy), Z và KPI tính lại từ lịch bằng `src/kpi.py`, không lấy số solver tự báo.
+
+| Dữ liệu | Phương án | Z | So với tham lam | SV thi ≥ 2 môn/ngày | Phạt thi ngày liền kề (A-S2) | Tỷ lệ lấp chỗ | Số lượt | Thời gian (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `toy` | Tham lam | 2631 | | 5 | 47 | 68% | 8 | 0,002 |
+| | ILP | **2391** (tối ưu) | −9,1% | 2 | 50 | 79% | 8 | 25 |
+| `toy_gen` | Tham lam | 3860 | | 0 | 120 | 89% | 6 | 0,004 |
+| | ILP | **3650** (tối ưu) | −5,4% | 0 | 113 | 89% | 6 | 83 |
+| `medium` | Tham lam | 22306 | | 19 | 574 | 82% | 34 | 0,08 |
+| | ILP | 15207 | −31,8% | 18 | 272 | 92% | 50 | 241 |
+| | ILP + khởi động ấm | 15168 | −32,0% | **2** | 344 | 94% | 47 | 241 |
+| `large` | Tham lam | 50460 | | 47 | 1355 | 79% | 60 | 0,18 |
+| | ILP | 44732 | −11,4% | 60 | 937 | 93% | 101 | 242 |
+| | ILP + khởi động ấm | **39824** | −21,1% | **23** | 960 | 92% | 89 | 242 |
+
+Nhận xét:
+
+- ILP cho Z thấp hơn phương án tham lam ở cả bốn bộ: 5–9% ở bộ nhỏ (nơi ILP chứng minh được tối ưu, nên đây là khoảng cách thật giữa tham lam và tối ưu) và 21–32% ở bộ vừa và lớn. Phương án tham lam nhanh hơn nhiều (dưới 0,2 giây so với khoảng 4 phút); đó là cái giá của chất lượng.
+- Phần lớn mức cải thiện đến từ giãn cách lịch thi cho sinh viên (A-S2 giảm khoảng một nửa) và dùng phòng vừa vặn hơn (tỷ lệ lấp chỗ tăng từ khoảng 80% lên khoảng 93%). Đổi lại ILP mở nhiều lượt hơn (A-S6): mỗi lượt thêm tốn 200 điểm nhưng giúp giãn lịch cho nhiều sinh viên, đúng với cách trọng số được đặt. Nếu khoa muốn ít lượt hơn thì tăng trọng số A-S6 (xem mục 7, câu 2).
+- ILP không khởi động ấm có thể kém phương án tham lam ở một KPI riêng lẻ dù Z tốt hơn: `large` có 60 sinh viên thi 2 môn/ngày so với 47. Nguyên nhân là trong 300 giây trên máy 2 nhân, CP-SAT chưa tìm được vùng lời giải tốt. Khởi động ấm (bật mặc định từ bản này) sửa được điều đó: `large` còn 23 sinh viên, `medium` còn 2, và Z của `large` giảm thêm 11%. Khởi động ấm cũng bảo đảm kết quả không bao giờ kém phương án tham lam.
+- Dao động giữa các lần chạy vẫn còn: một lần đo riêng khác trên cùng máy cho `medium` có khởi động ấm được Z = 14188 và `large` được 38658. Muốn kết luận chắc về mức chênh giữa ILP thường và ILP khởi động ấm cần chạy nhiều seed.
+
+## Bổ sung: độ nhạy newsvendor
+
+Kết luận của newsvendor phụ thuộc hai tham số giả định là xác suất một phòng máy hỏng trong ca (p) và chi phí một ca phòng máy bỏ trống (c_o); chi phí thiếu phòng thay cố định c_u = 80. Nghiệm chỉ phụ thuộc tỷ lệ c_o/c_u, nên quét c_o là đủ. Bảng dưới là số phòng dự phòng tối ưu mỗi ca (`python -m src.service_analysis --data data/large_b`; tab "2. Phân tích phòng máy" của giao diện có cùng bảng).
+
+Ca có 4 phòng máy rảnh (`large_b`):
+
+| p \ c_o | 5 | 10 | 15 | 25 | 40 | 80 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1% | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2% | 1 | 0 | 0 | 0 | 0 | 0 |
+| 3% | 1 | 1 | 0 | 0 | 0 | 0 |
+| 5% | 1 | 1 | **1** | 0 | 0 | 0 |
+| 7,5% | 1 | 1 | 1 | 1 | 0 | 0 |
+| 10% | 1 | 1 | 1 | 1 | 1 | 0 |
+| 15% | 2 | 1 | 1 | 1 | 1 | 0 |
+| 20% | 2 | 2 | 2 | 1 | 1 | 1 |
+
+Ca có 3 phòng máy rảnh (`medium_b`):
+
+| p \ c_o | 5 | 10 | 15 | 25 | 40 | 80 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1% | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2% | 0 | 0 | 0 | 0 | 0 | 0 |
+| 3% | 1 | 0 | 0 | 0 | 0 | 0 |
+| 5% | 1 | 1 | **0** | 0 | 0 | 0 |
+| 7,5% | 1 | 1 | 1 | 0 | 0 | 0 |
+| 10% | 1 | 1 | 1 | 1 | 0 | 0 |
+| 15% | 2 | 1 | 1 | 1 | 1 | 0 |
+| 20% | 2 | 1 | 1 | 1 | 1 | 0 |
+
+Ô in đậm là tham số mặc định. Cách đọc:
+
+- Giữ 1 phòng dự phòng mỗi ca (tức đúng mức B-S4 với ngưỡng 85% khi có 3–4 phòng máy) là hợp lý trong một vùng rộng: xác suất hỏng từ khoảng 5% đến 10% với chi phí bỏ trống vừa phải.
+- Nếu phòng máy rất ít hỏng (dưới 2–3% mỗi ca) thì không cần dự phòng, và ngưỡng 85% của B-S4 là thận trọng hơn mức cần thiết. Nếu hỏng nhiều (trên 15%) và để trống rẻ thì nên giữ 2 phòng, tức hạ ngưỡng xuống khoảng 33–50% (3–4 phòng máy).
+- Kết luận đổi chậm theo tham số: phải thay đổi xác suất hỏng gấp đôi hoặc chi phí gấp vài lần thì số phòng dự phòng mới đổi 1 đơn vị. Vì vậy dù p và c_o là giả định, khuyến nghị "giữ 1 phòng máy dự phòng mỗi ca" khá vững.

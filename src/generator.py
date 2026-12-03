@@ -4,6 +4,7 @@ Cách chạy:
     py -m src.generator --size medium --seed 1 --out data/medium
     py -m src.generator --size toy --seed 1 --out data/toy_gen
     py -m src.generator --size medium_b --seed 1 --out data/medium_b
+    py -m src.generator --size tight_b --seed 1 --out data/tight_b     # bộ B "căng", phòng dùng 70-85%
 
 Quy mô theo docs/scope.md mục 3:
     toy    5 môn,  3 phòng (1 phòng máy),  ~50 sinh viên
@@ -117,19 +118,21 @@ SIZES: dict[str, Spec] = {
     ),
 }
 
+# Tên môn đại cương xếp theo đúng chu kỳ tiền tố mã môn MAT, PHY, POL, ENG trong _make_courses (môn thứ i có
+# tiền tố ("MAT", "PHY", "POL", "ENG")[i % 4]), để mã và tên khớp nhau, ví dụ PHY1002 là môn vật lý.
 GENERAL_NAMES = [
-    "Giải tích 1",
-    "Đại số tuyến tính",
-    "Xác suất thống kê",
-    "Vật lý đại cương",
-    "Triết học Mác-Lênin",
-    "Tiếng Anh học thuật",
-    "Toán rời rạc",
-    "Kinh tế chính trị",
-    "Giải tích 2",
-    "Vật lý 2",
-    "Pháp luật đại cương",
-    "Tư tưởng Hồ Chí Minh",
+    "Giải tích 1",               # MAT
+    "Vật lý đại cương",          # PHY
+    "Triết học Mác-Lênin",       # POL
+    "Tiếng Anh học thuật",       # ENG
+    "Đại số tuyến tính",         # MAT
+    "Vật lý 2",                  # PHY
+    "Kinh tế chính trị",         # POL
+    "Tiếng Anh chuyên ngành",    # ENG
+    "Xác suất thống kê",         # MAT
+    "Vật lý hiện đại",           # PHY
+    "Pháp luật đại cương",       # POL
+    "Tiếng Anh giao tiếp",       # ENG
 ]
 SPECIAL_NAMES = [
     "Lập trình hướng đối tượng",
@@ -713,7 +716,7 @@ def generate(size: str, seed: int, out_dir: str, force: bool = False) -> dict:
 
     Trả về một dict thống kê ngắn (số môn, phòng, sinh viên...) để in ra hoặc kiểm thử.
     """
-    if size in ("medium_b", "large_b"):
+    if size in ("medium_b", "large_b", "tight_b"):
         from src.generator_b import generate_b
 
         return generate_b(size, seed, out_dir, force=force)
@@ -891,7 +894,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Sinh dữ liệu giả lập bài toán A/B")
     parser.add_argument(
         "--size",
-        choices=["toy", "medium", "large", "medium_b", "large_b"],
+        choices=["toy", "medium", "large", "medium_b", "large_b", "tight_b"],
         required=True,
     )
     parser.add_argument("--seed", type=int, default=1)

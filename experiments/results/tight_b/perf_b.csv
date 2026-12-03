@@ -1,0 +1,2 @@
+dataset,seed,time_limit_sec,status,objective,best_bound,gap,solve_time_sec,violations,num_sessions
+tight_b,0,300,OPTIMAL,2875,2875.0,0.0,12.681340222000017,0,167

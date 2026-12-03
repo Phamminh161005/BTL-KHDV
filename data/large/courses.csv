@@ -1,16 +1,16 @@
 ﻿course_id,course_name,exam_type,duration_min,max_sittings
 MAT1001,Giải tích 1,written,90,
-PHY1002,Đại số tuyến tính,written,60,
-POL1003,Xác suất thống kê,written,90,
-ENG1004,Vật lý đại cương,written,120,2
-MAT1005,Triết học Mác-Lênin,written,90,
-PHY1006,Tiếng Anh học thuật,written,90,
-POL1007,Toán rời rạc,written,120,
-ENG1008,Kinh tế chính trị,written,150,
-MAT1009,Giải tích 2,written,180,
-PHY1010,Vật lý 2,written,120,
+PHY1002,Vật lý đại cương,written,60,
+POL1003,Triết học Mác-Lênin,written,90,
+ENG1004,Tiếng Anh học thuật,written,120,2
+MAT1005,Đại số tuyến tính,written,90,
+PHY1006,Vật lý 2,written,90,
+POL1007,Kinh tế chính trị,written,120,
+ENG1008,Tiếng Anh chuyên ngành,written,150,
+MAT1009,Xác suất thống kê,written,180,
+PHY1010,Vật lý hiện đại,written,120,
 POL1011,Pháp luật đại cương,written,60,
-ENG1012,Tư tưởng Hồ Chí Minh,written,120,
+ENG1012,Tiếng Anh giao tiếp,written,120,
 INT2001,Lập trình hướng đối tượng,computer,120,3
 ELE2002,Cơ sở dữ liệu,computer,120,
 ITS2003,Cấu trúc dữ liệu và giải thuật,written,120,
