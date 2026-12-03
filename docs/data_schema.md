@@ -323,6 +323,7 @@ Mã D là lỗi định dạng dữ liệu (tài liệu này). Mã P là kiểm 
 | S07 | info | Chạy nhiều seed (`seeds`): trạng thái và Z của từng seed; lời giải trả về là lời giải có Z nhỏ nhất (spec A.7) |
 | S08 | info | Lịch do phương án đối chứng tham lam DSatur (`--solver baseline`, `src/baseline.py`) tạo, không phải ILP; trạng thái luôn `FEASIBLE`, không có `best_bound` |
 | S10 | info | Khởi động ấm (`warm_start`): Z của lịch tham lam dùng làm gợi ý và Z sau khi ILP cải thiện, hoặc báo đã giữ lịch tham lam vì ILP không tìm được lịch tốt hơn |
+| S11 | info / warning | `strategy = "lns"`: số vòng, số lần cải thiện, $Z$ của lời giải xuất phát và lời giải cuối; warning khi không có lời giải xuất phát hoặc không phân được giám thị cho lịch cải thiện (giữ lời giải xuất phát) (spec A.7) |
 | S09 | warning | Phương án đối chứng không tìm được chỗ cho một môn; trạng thái `UNKNOWN` (thuật toán tham lam thất bại không chứng minh bài toán vô nghiệm) |
 | N01 | warning | Chẩn đoán: bỏ một nhóm ràng buộc (giám thị, A-H2 hoặc A-H6) thì xếp được lịch; kèm gợi ý sửa dữ liệu. Có thể có nhiều N01 |
 | N02 | warning | Chẩn đoán: không nhóm nào riêng lẻ đủ, nhưng bỏ cả ba nhóm thì xếp được lịch (nhiều nguyên nhân cùng lúc) |
@@ -355,7 +356,7 @@ Mọi khóa đều có giá trị mặc định. File cấu hình có thể ch�
 
 | Khóa | Kiểu | Mặc định | Mô tả |
 |---|---|---|---|
-| `strategy` | `"single"`, `"two_phase"` hoặc `"auto"` | `"auto"` | Giải một lần hay hai pha (spec A.7). `auto` chọn `two_phase` khi có từ 15 môn trở lên, ngược lại `single`; PuLP và bài toán B hiểu `auto` là `single` |
+| `strategy` | `"single"`, `"two_phase"`, `"auto"` hoặc `"lns"` | `"auto"` | Giải một lần, hai pha, hoặc tìm kiếm lân cận lớn (spec A.7). `auto` chọn `two_phase` khi có từ 15 môn trở lên, ngược lại `single`; PuLP và bài toán B hiểu `auto` là `single`. `lns` chỉ dùng cho bài A với CP-SAT; xếp lại và chẩn đoán luôn giải một lần |
 | `warm_start` | `null` hoặc `"baseline"` | `"baseline"` | Bài A: lấy lịch tham lam của `src/baseline.py` làm lời giải gợi ý cho CP-SAT; kết quả không bao giờ kém lịch tham lam (spec A.7). Không áp dụng khi xếp lại, chẩn đoán, PuLP |
 | `seeds` | `null` hoặc danh sách số nguyên ≥ 0 | `null` | Bài A: chạy lần lượt từng seed, chia đều `time_limit_sec`, giữ lời giải có Z nhỏ nhất; dừng sớm khi một seed đã chứng minh tối ưu. `null` hoặc một phần tử: chạy một lần với `random_seed` |
 | `time_limit_sec` | Số dương | `300` | Giới hạn thời gian, tính cả thời gian dựng mô hình. Với `two_phase` là tổng thời gian cả hai pha, kể cả khi phải giải lại bằng `single` (S04). Solver PuLP + CBC có thể chạy quá giới hạn này một chút; nếu vượt hạn cứng (giới hạn cộng thêm 30 giây hoặc 20%, lấy số lớn hơn) thì bị dừng với thông báo S01 |

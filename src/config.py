@@ -10,7 +10,8 @@ from src.instance import Message
 
 DEFAULT_CONFIG: dict = {
     "problem": "A",                 # "A" lịch thi, "B" lịch học theo tuần (data_schema mục 9.8)
-    # "single", "two_phase" hoặc "auto" (chọn theo số môn, model_spec A.7). Mặc định trùng configs/default.json, để
+    # "single", "two_phase", "auto" (chọn theo số môn) hoặc "lns" (tìm kiếm lân cận lớn), model_spec A.7.
+    # Mặc định trùng configs/default.json, để
     # một file cấu hình tự viết mà thiếu khóa này vẫn chạy được dữ liệu lớn.
     "strategy": "auto",
     "time_limit_sec": 300,
@@ -50,7 +51,7 @@ def _is_number(x) -> bool:
 _VALIDATORS = {
     "problem": lambda x: x in ("A", "B"),
     "lab_reserve_ratio": lambda x: _is_number(x) and 0 < x <= 1,
-    "strategy": lambda x: x in ("single", "two_phase", "auto"),
+    "strategy": lambda x: x in ("single", "two_phase", "auto", "lns"),
     "seeds": lambda x: x is None or (isinstance(x, list) and len(x) >= 1
                                      and all(_is_int(v) and v >= 0 for v in x)),
     "allow_lecture_in_lab": lambda x: isinstance(x, bool),

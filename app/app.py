@@ -299,12 +299,13 @@ def _config_form():
         )
         cfg["forbid_own_course"] = forbid
 
-        strategies = ["auto", "single", "two_phase"]
+        strategies = ["auto", "single", "two_phase", "lns"]
         default_strategy = defaults["strategy"] if defaults["strategy"] in strategies else "auto"
         cfg["strategy"] = st.selectbox(
             "strategy (chiến lược giải CP-SAT)", strategies, index=strategies.index(default_strategy),
             key="cfg_strategy",
-            help="auto: từ 15 môn trở lên giải hai pha, ít hơn giải một lần (model_spec A.7). PuLP luôn giải một lần.",
+            help="auto: từ 15 môn trở lên giải hai pha, ít hơn giải một lần. lns: tìm kiếm lân cận lớn, lặp lại việc "
+                 "mở lại một nhóm môn và giải bằng CP-SAT (model_spec A.7). PuLP luôn giải một lần.",
         )
         seeds_text = st.text_input(
             "seeds (chạy nhiều seed, giữ lời giải tốt nhất)", value="", key="cfg_seeds",
@@ -431,8 +432,8 @@ def page_input():
     )
     solver = ("cp-sat" if solver_choice.startswith("CP-SAT")
               else "pulp" if solver_choice == "PuLP" else "baseline")
-    if solver == "pulp" and (cfg.get("strategy") == "two_phase" or cfg.get("seeds")):
-        st.caption("PuLP chỉ giải một lần với một seed: bỏ qua lựa chọn two_phase và seeds.")
+    if solver == "pulp" and (cfg.get("strategy") in ("two_phase", "lns") or cfg.get("seeds")):
+        st.caption("PuLP chỉ giải một lần với một seed: bỏ qua lựa chọn two_phase/lns và seeds.")
     if solver == "pulp":
         cfg = dict(cfg, strategy="single", seeds=None, warm_start=None)
 
