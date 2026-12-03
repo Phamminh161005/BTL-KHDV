@@ -145,8 +145,11 @@ def test_invalid_incidents_are_reported(tmp_path):
 
 
 def test_base_schedule_from_other_dataset_is_rejected(tmp_path):
+    # Mọi sinh viên của lịch cũ đều không có trong dữ liệu: lịch của bộ dữ liệu khác (I03)
     other = copy.deepcopy(BASE_SCHEDULE)
-    other["sittings"][0]["rooms"][0]["students"].append("99999999")
+    for st in other["sittings"]:
+        for room in st["rooms"]:
+            room["students"] = [f"X{i}" for i in room["students"]]
     path = tmp_path / "other.json"
     path.write_text(json.dumps(other), encoding="utf-8")
     new = reschedule(TOY, str(path), [], CONFIG, str(tmp_path / "out.json"))
@@ -278,3 +281,76 @@ def test_reschedule_config(tmp_path):
     messages = []
     load_config(str(path), messages)
     assert [(m.code, m.level) for m in messages] == [("D12", "error")]
+
+
+# ---------------------------------------------------------------- thay đổi dữ liệu sau khi công bố lịch
+
+def _data_variant(tmp_path, files):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    for name in os.listdir(TOY):
+        if name.endswith(".csv"):
+            shutil.copy(os.path.join(TOY, name), folder / name)
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return str(folder)
+
+
+def _placed(schedule, course, student):
+    return [st for st in schedule["sittings"] if st["course_id"] == course
+            for r in st["rooms"] if student in r["students"]]
+
+
+def test_reschedule_with_new_student(tmp_path):
+    folder = _data_variant(tmp_path, {"enrollments.csv": _toy_text("enrollments.csv") + "23999999,INT2204\n"})
+    new = reschedule(folder, BASE, [], CONFIG, str(tmp_path / "out.json"))
+    assert new["status"] in ("OPTIMAL", "FEASIBLE") and new["violations"] == []
+    assert len(_placed(new, "INT2204", "23999999")) == 1
+    assert any(m["code"] == "I05" and "INT2204" in m["message"] for m in new["messages"])
+    assert new["reschedule"]["data_changes"] == ["INT2204"]
+    assert new["reschedule"]["summary"]["enrolments_added"] == 1
+
+
+def test_reschedule_with_new_course(tmp_path):
+    courses = _toy_text("courses.csv") + "INT9999,Môn mới,written,60,\n"
+    enrol = _toy_text("enrollments.csv") + "".join(f"2402{k:04d},INT9999\n" for k in range(1, 21))
+    folder = _data_variant(tmp_path, {"courses.csv": courses, "enrollments.csv": enrol})
+    new = reschedule(folder, BASE, [], CONFIG, str(tmp_path / "out.json"))
+    assert new["status"] in ("OPTIMAL", "FEASIBLE") and new["violations"] == []
+    assert any(st["course_id"] == "INT9999" for st in new["sittings"])
+    assert [ch["kinds"] for ch in new["changes"] if ch["course_id"] == "INT9999"] == [["added"]]
+    # Các môn cũ giữ nguyên ca thi (thêm môn mới không được làm dời lượt cũ)
+    assert new["reschedule"]["summary"]["sittings_moved"] == 0
+
+
+def test_reschedule_with_cancelled_course_and_withdrawn_student(tmp_path):
+    lines = _toy_text("courses.csv").splitlines(keepends=True)
+    courses = "".join(line for line in lines if not line.startswith("INT2204,"))
+    enrol_lines = _toy_text("enrollments.csv").splitlines(keepends=True)
+    gone = next(line.split(",")[0] for line in enrol_lines if line.endswith("MAT1099\n"))
+    enrol = "".join(line for line in enrol_lines
+                    if not line.rstrip().endswith(",INT2204") and line != f"{gone},MAT1099\n")
+    teaching = "".join(line for line in _toy_text("teaching.csv").splitlines(keepends=True) if "INT2204" not in line)
+    folder = _data_variant(tmp_path, {"courses.csv": courses, "enrollments.csv": enrol, "teaching.csv": teaching})
+    new = reschedule(folder, BASE, [], CONFIG, str(tmp_path / "out.json"))
+    assert new["status"] in ("OPTIMAL", "FEASIBLE") and new["violations"] == []
+    assert not any(st["course_id"] == "INT2204" for st in new["sittings"])
+    assert not _placed(new, "MAT1099", gone)
+    msgs = " ".join(m["message"] for m in new["messages"] if m["code"] == "I05")
+    assert "INT2204" in msgs and "MAT1099" in msgs
+    assert new["reschedule"]["summary"]["sittings_moved"] == 0
+
+
+def test_reschedule_keeps_old_students_in_kept_room(tmp_path):
+    """MAT1099 đã đầy phòng G2-102 (20/20); thêm một sinh viên thì lượt cần thêm phòng. Nếu mô hình giữ phòng cũ
+    (tránh phạt A-R2), 20 sinh viên cũ phải ở lại G2-102, không được bị dồn sang phòng mới để lại phòng trống."""
+    folder = _data_variant(tmp_path, {"enrollments.csv": _toy_text("enrollments.csv") + "23999998,MAT1099\n"})
+    new = reschedule(folder, BASE, [], CONFIG, str(tmp_path / "out.json"))
+    assert new["status"] in ("OPTIMAL", "FEASIBLE") and new["violations"] == []
+    assert not any(m["code"] == "R01" for m in new["messages"])
+    old = next(s for s in BASE_SCHEDULE["sittings"] if s["course_id"] == "MAT1099")
+    old_students = {i for r in old["rooms"] for i in r["students"]}
+    sitting = next(s for s in new["sittings"] if s["course_id"] == "MAT1099")
+    kept = next((r for r in sitting["rooms"] if r["room_id"] == "G2-102"), None)
+    if kept is not None and (sitting["date"], sitting["start_period"]) == (old["date"], old["start_period"]):
+        assert old_students <= set(kept["students"])
