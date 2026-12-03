@@ -14,8 +14,36 @@ def _hhmm(minutes: int) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def build_sittings(instance: Instance, result: SolveResult, messages: list[Message]) -> list[dict]:
-    """Chia sinh viên vào phòng theo quy tắc mục 7.3 và dựng danh sách lượt thi."""
+def _distribute(students: list[str], rooms: list[str], instance: Instance, course_id: str,
+                previous: Optional[dict]) -> dict[str, list[str]]:
+    """Chia sinh viên (đã sắp) vào các phòng (đã sắp phòng lớn trước).
+
+    Mặc định lấp đầy lần lượt từng phòng (data_schema mục 7.3). Khi xếp lại (previous: (môn, sinh viên) -> phòng
+    trong lịch cũ), sinh viên được giữ ở phòng cũ nếu phòng đó vẫn thuộc lượt và còn chỗ, rồi mới lấp phần còn lại
+    theo quy tắc mặc định. Nhờ vậy điểm phạt đổi phòng A-R2 của mô hình khớp với việc sinh viên thực sự giữ phòng."""
+    caps = {r: instance.rooms[r].exam_capacity for r in rooms}
+    placed: dict[str, list[str]] = {r: [] for r in rooms}
+    rest = []
+    for i in students:
+        old = previous.get((course_id, i)) if previous else None
+        if old in placed and len(placed[old]) < caps[old]:
+            placed[old].append(i)
+        else:
+            rest.append(i)
+    position = 0
+    for r in rooms:
+        free = caps[r] - len(placed[r])
+        placed[r].extend(rest[position:position + free])
+        position += max(0, free)
+    placed[None] = rest[position:]
+    return {r: sorted(v) for r, v in placed.items()}
+
+
+def build_sittings(instance: Instance, result: SolveResult, messages: list[Message],
+                   previous: Optional[dict] = None) -> list[dict]:
+    """Chia sinh viên vào phòng theo quy tắc mục 7.3 và dựng danh sách lượt thi.
+
+    previous: chỉ dùng khi xếp lại, xem _distribute."""
     if result.solution is None:
         return []
     sittings = []
@@ -26,12 +54,11 @@ def build_sittings(instance: Instance, result: SolveResult, messages: list[Messa
         sitting_id = f"{course.course_id}@{day.isoformat()}_{period}"
         rooms = sorted(sitting.rooms, key=lambda r: (-instance.rooms[r].exam_capacity, r))
         students = sorted(sitting.students)
-        position = 0
+        placed = _distribute(students, rooms, instance, course.course_id, previous)
         room_entries = []
         for room_id in rooms:
             capacity = instance.rooms[room_id].exam_capacity
-            part = students[position:position + capacity]
-            position += len(part)
+            part = placed[room_id]
             if not part:
                 messages.append(Message("R01", "info", f"Phòng {room_id} của lượt {sitting_id} không có sinh viên"))
             room_entries.append({
@@ -41,10 +68,10 @@ def build_sittings(instance: Instance, result: SolveResult, messages: list[Messa
                 "students": part,
                 "proctors": sorted(result.solution.proctoring.get((room_id, sitting.start), [])),
             })
-        if position < len(students):
+        if placed[None]:
             # Không thể xảy ra với lời giải đúng (A-H3); validator sẽ báo A-H3.
-            room_entries.append({"room_id": None, "exam_capacity": 0, "num_students": len(students) - position,
-                                 "students": students[position:], "proctors": []})
+            room_entries.append({"room_id": None, "exam_capacity": 0, "num_students": len(placed[None]),
+                                 "students": placed[None], "proctors": []})
         sittings.append({
             "sitting_id": sitting_id,
             "course_id": course.course_id,
@@ -64,7 +91,8 @@ def build_sittings(instance: Instance, result: SolveResult, messages: list[Messa
 
 
 def build_schedule(instance: Optional[Instance], config: dict, messages: list[Message],
-                   result: Optional[SolveResult], dataset: str, problem: str = "A") -> dict:
+                   result: Optional[SolveResult], dataset: str, problem: str = "A",
+                   previous: Optional[dict] = None) -> dict:
     """Dựng toàn bộ nội dung schedule.json. Khi dữ liệu lỗi (instance None) trả trạng thái INPUT_ERROR."""
     from src.kpi import compute_kpi          # tránh import vòng
     from src.validator import validate, validate_raw_proctoring
@@ -83,7 +111,7 @@ def build_schedule(instance: Optional[Instance], config: dict, messages: list[Me
                 "messages": [m.to_dict() for m in messages], "violations": []}
 
     messages = messages + result.messages
-    sittings = build_sittings(instance, result, messages)
+    sittings = build_sittings(instance, result, messages, previous)
     schedule = {
         "meta": meta,
         "status": result.status,
