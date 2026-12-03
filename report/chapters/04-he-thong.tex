@@ -4,17 +4,70 @@
 \chapter{Thiết kế và xây dựng hệ thống}
 \label{ch:he-thong}
 
+Chương này trình bày cách chuyển mô hình ở Chương~\ref{ch:mo-hinh} thành hệ thống có thể vận hành. Bài toán A tạo lịch thi cuối kỳ, còn bài toán B tạo lịch phòng học và phòng máy theo tuần. Hai bài toán có mô hình và dữ liệu riêng nhưng cùng đi qua các bước: tiếp nhận dữ liệu, giải mô hình, kiểm tra lịch và cung cấp kết quả cho người dùng.
+
 \section{Kiến trúc hướng dịch vụ (SOA)}
 \label{sec:soa}
+
+Hệ thống áp dụng SOA ở mức phân tách trách nhiệm: mỗi nhóm mô-đun cung cấp một chức năng với đầu vào và đầu ra xác định. Đây là các thành phần Python được gọi trong cùng ứng dụng, không phải các dịch vụ mạng triển khai độc lập. Cả dòng lệnh và giao diện Streamlit đều sử dụng các mô-đun xử lý trong \code{src}, thay vì cài đặt lại ràng buộc riêng cho từng kênh. Bảng~\ref{tab:thanh-phan-he-thong} mô tả ranh giới giữa các thành phần.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Các thành phần và giao diện trao đổi dữ liệu}
+    \label{tab:thanh-phan-he-thong}
+    \small
+    \begin{tabularx}{\textwidth}{@{}p{0.21\textwidth}XX@{}}
+        \toprule
+        Thành phần & Đầu vào và xử lý & Đầu ra \\
+        \midrule
+        Tiếp nhận dữ liệu & Đọc CSV và cấu hình JSON, kiểm tra định dạng, mã tham chiếu và các điều kiện sơ bộ & Dữ liệu mô hình đã chuẩn hóa, cấu hình và thông báo lỗi hoặc cảnh báo \\
+        \addlinespace
+        Tối ưu lịch & Nhận dữ liệu hợp lệ và cấu hình trọng số, chiến lược giải, giới hạn thời gian & Trạng thái giải, phương án nếu tìm được, giá trị mục tiêu và cận nếu có \\
+        \addlinespace
+        Hậu xử lý và kiểm định & Chuyển phương án thành lượt thi hoặc buổi học, kiểm tra ràng buộc và tính KPI & Lịch JSON, danh sách vi phạm và chỉ số chất lượng \\
+        \addlinespace
+        Xếp lại khi có sự cố & Nhận dữ liệu gốc, lịch hiện hành và khai báo sự cố; tối ưu lịch mới có xét thay đổi so với lịch cũ & Lịch mới và thông tin đối chiếu với lịch gốc \\
+        \addlinespace
+        Trình bày và xuất kết quả & Đọc lịch, chỉ số và dữ liệu thực nghiệm & Bảng tra cứu, so sánh lịch và tệp Excel \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bộ điều phối \code{run.py} chọn luồng A hoặc B và chỉ gọi solver khi dữ liệu vượt qua bước kiểm tra đầu vào. Cả hai luồng dùng OR-Tools CP-SAT~\cite{ortools}; riêng A có thêm bộ giải đối chứng PuLP/CBC~\cite{mitchell2011pulp}. Các bộ kiểm định làm việc trên lịch đã dựng, tách khỏi việc tìm nghiệm. Nhờ vậy, hệ thống có thể kiểm tra không chỉ mô hình mà cả cách chuyển nghiệm sang kết quả dùng được: chẳng hạn, một lịch thi cần thể hiện sinh viên được phân vào phòng nào, chứ không chỉ có danh sách phòng được chọn. Nếu bộ giải kết luận vô nghiệm và chẩn đoán được bật, bộ điều phối bổ sung thông báo để người vận hành xem xét nguyên nhân; không tìm được nghiệm trong thời hạn không đồng nghĩa với chứng minh vô nghiệm.
 
 \section{Luồng dữ liệu và định dạng vào/ra}
 \label{sec:luong-du-lieu}
 
+Mỗi bộ dữ liệu được đặt trong một thư mục. Lịch thi A lấy các ca thi, phòng, môn, đăng ký học phần và giảng viên làm đầu vào chính; danh sách giảng dạy và ca bận cung cấp thêm thông tin khi có. Các đăng ký cho phép phát hiện hai môn có chung sinh viên. Lịch tuần B lấy các ca theo thứ và tiết, phòng, giảng viên và lớp học phần làm đầu vào chính. Mỗi lớp có sĩ số, loại phòng cần dùng và số buổi trong tuần; nhóm lớp bắt buộc, ca bận và nguyện vọng giờ dạy được khai báo bằng các bảng bổ sung. Khác với A, xung đột của người học ở B được xét theo nhóm lớp, không theo từng sinh viên. Cấu hình JSON chứa các tham số điều khiển bộ giải và trọng số, tách khỏi các bảng nghiệp vụ.
+
+Sau khi đọc CSV, hệ thống chuẩn hóa trường dữ liệu, đối chiếu mã giữa các bảng và thực hiện các kiểm tra sơ bộ. Nếu có lỗi chặn, chẳng hạn mã phòng trong bảng ca bận không tồn tại, hệ thống trả thông báo thay vì gửi dữ liệu lỗi cho bộ giải. Khi có phương án, A ghi \code{schedule.json} với các lượt thi, phòng, phân bổ sinh viên và giám thị; B ghi \code{timetable.json} với các buổi học, mỗi buổi gắn với một lớp, một phòng và một ca tuần. Hai định dạng đều lưu trạng thái, thông tin cấu hình, thông báo và danh sách vi phạm. Khi có lịch để đánh giá, KPI được tính từ lịch và dữ liệu đầu vào. Việc có tệp JSON không tự nó chứng minh rằng đã tạo được lịch hợp lệ: người sử dụng cần xem cả trạng thái và kết quả kiểm định.
+
+Khi xếp lại, lịch gốc được dùng làm mốc so sánh. Hệ thống ưu tiên xử lý phần bị ảnh hưởng, mở rộng phạm vi tìm kiếm khi cần và cân nhắc chi phí thay đổi. Ví dụ, khi một phòng máy hỏng trong đúng một ca, đổi sang phòng đủ sức chứa cùng ca thường ít ảnh hưởng hơn dời cả buổi học. Định dạng dữ liệu và cách chạy được trình bày tại Phụ lục~\ref{app:dinh-dang} và Phụ lục~\ref{app:huong-dan}.
+
 \section{Sinh dữ liệu giả lập}
 \label{sec:sinh-du-lieu}
+
+Các bộ nhỏ \code{toy} và \code{toy\_b} được giữ làm dữ liệu tham chiếu để dễ kiểm tra kết quả bằng tay. Với A, bộ sinh tạo ca thi, phòng thường, phòng máy, môn thi, đăng ký học phần, giảng viên và ca bận. Đăng ký được sinh theo nhóm sinh viên và nhóm học phần để xuất hiện các xung đột có cấu trúc. Bộ sinh cũng điều chỉnh số đăng ký theo giới hạn sức chứa ước tính, tránh tạo nhu cầu quá lớn cho một môn ngay từ đầu; đây không phải là chứng minh rằng toàn bộ lịch thi có nghiệm.
+
+Với B, bộ sinh tạo \code{medium\_b} và \code{large\_b} từ tài nguyên phòng và giảng viên của bộ A tương ứng. Nó dựng trước một lịch tuần khả thi rồi đặt ca bận tránh các phân công trong lịch đó. Lịch khả thi này chỉ dùng trong quá trình sinh dữ liệu, không được chuyển cho solver làm gợi ý. Seed của bộ sinh giúp tái lập dữ liệu khi giữ nguyên tham số và dữ liệu nguồn. Các bộ giả lập hỗ trợ kiểm tra chức năng và so sánh trên những quy mô khác nhau, nhưng lịch bận và nhu cầu trong đó không thay thế dữ liệu vận hành của một trường cụ thể.
 
 \section{Giao diện người dùng}
 \label{sec:giao-dien}
 
+Giao diện Streamlit phục vụ chủ yếu cho giáo vụ. Với A, người dùng có thể chọn bộ dữ liệu có sẵn hoặc tải các bảng CSV, xem thông báo kiểm tra rồi chạy xếp lịch. Lịch thi được trình bày theo ngày và ca, theo phòng, theo sinh viên hoặc theo giám thị; người dùng có thể mở lịch JSON đã có và xuất lịch ra Excel. Giao diện so sánh lịch và xử lý sự cố giúp xem thay đổi giữa lịch gốc và lịch mới trước khi sử dụng.
+
+Với B, người dùng làm việc với lịch theo thứ và tiết trong tuần, xem các buổi học và KPI như mức sử dụng phòng, số ca vượt ngưỡng dự phòng và số buổi rơi vào giờ giảng viên không mong muốn. Giao diện hỗ trợ tải dữ liệu B, lọc lịch, xuất Excel và khai báo sự cố để xếp lại. Các trang thực nghiệm tách khỏi màn hình vận hành: chúng đọc kết quả đã lưu để so sánh phương án, thay vì chạy lại toàn bộ thí nghiệm mỗi lần mở giao diện.
+
 \section{Kiểm thử}
 \label{sec:kiem-thu}
+
+Bộ kiểm thử tự động dùng \code{pytest}. Các ca kiểm thử được tổ chức quanh những điểm mà lỗi có thể đi từ dữ liệu nguồn sang lịch giao cho người dùng:
+
+\begin{itemize}
+    \item \textbf{Dữ liệu và bộ sinh:} kiểm tra dữ liệu sai hoặc thiếu, các liên kết giữa bảng, và khả năng tái lập bộ dữ liệu từ cùng một seed.
+    \item \textbf{Bộ giải và kiểm định lịch:} dùng các bộ nhỏ để đối chiếu phương án tham chiếu, thử trường hợp vô nghiệm và kiểm tra lịch bị sửa để vi phạm ràng buộc. Các bài kiểm thử KPI đối chiếu một số chỉ số bài B với giá trị tính tay.
+    \item \textbf{Xếp lại:} tạo sự cố phòng hoặc giảng viên, kiểm tra lịch mới và theo dõi những lượt thi hoặc buổi học phải thay đổi. Một ca riêng kiểm tra lịch không bị xáo trộn khi không có sự cố.
+    \item \textbf{Giao diện và đầu ra:} kiểm tra các luồng chạy và so sánh lịch, cách hiển thị lỗi và dữ liệu trong tệp Excel xuất ra.
+\end{itemize}
+
+Kiểm thử tự động trả lời câu hỏi hệ thống có xử lý đúng các tình huống đã mô tả hay không. Thực nghiệm ở Chương~\ref{ch:thuc-nghiem} trả lời câu hỏi khác: thời gian giải và chất lượng lịch biến đổi thế nào theo quy mô, cấu hình và kịch bản sự cố.

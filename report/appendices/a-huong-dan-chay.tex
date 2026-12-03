@@ -3,3 +3,41 @@
 
 \chapter{Hướng dẫn cài đặt và chạy demo}
 \label{app:huong-dan}
+
+\section{Cài đặt môi trường}
+
+Hệ thống yêu cầu Python từ phiên bản 3.11, khuyến nghị 3.12. Các lệnh dưới đây chạy trong PowerShell tại thư mục gốc của dự án, nơi có tệp \code{requirements.txt}. Lệnh thứ nhất tạo môi trường ảo; lệnh thứ hai cài các thư viện vào môi trường đó.
+
+\begin{lstlisting}
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+\end{lstlisting}
+
+Các bước sau gọi trực tiếp Python trong \code{.venv}, nên không cần kích hoạt môi trường ảo. Nếu lệnh \code{py -3.12} không chạy, kiểm tra các phiên bản đã cài bằng \code{py -0p} và chọn phiên bản từ 3.11 trở lên.
+
+\section{Trình diễn trên giao diện}
+
+Khởi động ứng dụng bằng lệnh sau, sau đó mở địa chỉ được in ở dòng \code{Local URL} trong cửa sổ lệnh (thường là \url{http://localhost:8501}).
+
+\begin{lstlisting}
+.\.venv\Scripts\python.exe -m streamlit run app/app.py
+\end{lstlisting}
+
+\begin{enumerate}
+	\item \textit{Bài toán A -- Xếp lịch thi.} Trong tab ``Nhập dữ liệu và xếp lịch'', chọn bộ \code{toy}, giữ cấu hình mặc định và chạy với CP-SAT. Mở tab ``Xem kết quả'' để xem trạng thái, các chỉ số và lịch theo ngày, ca hoặc phòng. Có thể tra cứu theo mã sinh viên, mã giảng viên hoặc xuất lịch ra Excel.
+	\item \textit{Bài toán B -- Xếp thời khóa biểu tuần.} Trong tab ``Lịch học tuần B'', chọn bộ \code{toy\_b} và bấm ``Chạy xếp lịch B''. Xem lưới thứ và ca, sau đó lọc theo phòng, giảng viên hoặc nhóm bắt buộc. Có thể chọn ``Mẫu toy\_b tham chiếu'' để xem lịch mẫu mà không cần chạy bộ giải.
+	\item \textit{Xếp lại khi có sự cố.} Mở tab ``Sự cố và xếp lại'' của bài A hoặc ``Sự cố B'' của bài B. Chọn lịch gốc, khai báo một phòng bận tại ca mà lịch gốc đang dùng phòng đó rồi chạy xếp lại. Đối chiếu lịch mới với lịch gốc để xem lượt nào bị dời ca hoặc đổi phòng.
+\end{enumerate}
+
+Khi đọc kết quả bài A, cần phân biệt hệ số sử dụng phòng với tỷ lệ lấp đầy chỗ ngồi. Chẳng hạn, hai phòng trong ba ca tạo thành sáu phòng--ca. Nếu một phòng bận một ca vì hoạt động khác thì chỉ còn năm phòng--ca khả dụng. Nếu lịch thi dùng ba trong số đó, hệ số sử dụng là $3/5=60\%$; chỉ số này không cho biết bao nhiêu ghế được lấp đầy.
+
+\section{Chạy bằng dòng lệnh}
+
+Có thể chạy hai bộ dữ liệu mẫu mà không cần mở giao diện:
+
+\begin{lstlisting}
+.\.venv\Scripts\python.exe -m src.run --data data/toy
+.\.venv\Scripts\python.exe -m src.run --problem B --data data/toy_b --config configs/problem_b.json
+\end{lstlisting}
+
+Theo mặc định, kết quả bài A nằm tại \code{output/toy/schedule.json}, còn kết quả bài B nằm tại \code{output/toy\_b/timetable.json}. Khi kiểm tra kết quả, \code{OPTIMAL} nghĩa là đã chứng minh được lịch tối ưu; \code{FEASIBLE} nghĩa là đã tìm được lịch thỏa các ràng buộc cứng nhưng chưa chứng minh tối ưu. Nếu không có lịch, đọc trạng thái và thông báo chẩn đoán trước khi sửa dữ liệu hoặc cấu hình.

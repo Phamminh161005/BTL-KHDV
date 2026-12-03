@@ -3,12 +3,70 @@
 \chapter{Phân tích theo công cụ của môn học}
 \label{ch:cong-cu}
 
+Chương này phân tích năng lực phục vụ của lịch tuần (bài toán B) qua ba câu hỏi: nguồn lực được sử dụng bao nhiêu, nhu cầu phát sinh có thể phải chờ như thế nào và lịch còn bao nhiêu dư địa để xử lý sự cố. Ba góc nhìn bổ sung cho nhau: mức sử dụng cả tuần không cho biết phòng có trống đúng ca hay không, còn số phòng trống không cho biết phòng còn lại có đủ máy cho lớp cần chuyển hay không.
+
 \section{Hệ số sử dụng phòng và phòng máy}
 \label{sec:he-so-su-dung}
+
+Đơn vị công suất của lịch B là một \emph{phòng-ca}: một phòng có thể phục vụ một lớp trong một ca. Với loại phòng $g$ (phòng thường hoặc phòng máy), gọi $a_{g,t}$ là số phòng khả dụng ở ca $t$ sau khi loại các phòng bận, và $u_{g,t}$ là số phòng được sử dụng. Hệ số sử dụng cả tuần là
+
+\begin{equation}
+    U_g = \frac{\sum_{t\in T}u_{g,t}}{\sum_{t\in T}a_{g,t}},
+    \qquad \sum_{t\in T}a_{g,t}>0.
+    \label{eq:su-dung-phong-tuan}
+\end{equation}
+
+Đây là tỷ lệ trên tổng số phòng-ca, không phải trung bình cộng các tỷ lệ từng ca. Nếu không có công suất khả dụng cho một loại phòng, chỉ số không xác định. Với phòng máy, mức sử dụng đỉnh $\max_{t:a_{g,t}>0}(u_{g,t}/a_{g,t})$ cho biết ca tải cao nhất. Cả hai chỉ số đều khác tỷ lệ lấp đầy chỗ: một lớp 20 sinh viên dùng phòng 40 máy vẫn chiếm một phòng-ca, dù chỉ dùng một nửa sức chứa.
+
+Khi số buổi cần phòng máy và các ca bận đã cố định, mọi lịch hợp lệ đều dùng cùng tổng số phòng-ca máy. Do đó, san giờ có thể giảm tải đỉnh hoặc giảm số ca vượt ngưỡng dự phòng nhưng không làm đổi $U_g$ của phòng máy. Chẳng hạn, cả hai cấu hình trọng số trong phép thử dự phòng đều cho hệ số sử dụng tuần của \code{medium\_b} là 72,73\%, còn \code{large\_b} là 71,59\%. Cả hai nằm trong khoảng tham chiếu 60--85\% của đề tài, nhưng nhận định về dự phòng còn phải xét từng ca.
 
 \section{Mô hình hàng đợi cho phòng máy}
 \label{sec:hang-doi}
 
+Các buổi chính khóa đã có lịch không phải là khách đến ngẫu nhiên. Mô hình hàng đợi chỉ được dùng để minh họa việc xử lý \emph{yêu cầu phát sinh}, chẳng hạn xin học bù hoặc bố trí một buổi thực hành bổ sung. Đơn vị đến là một yêu cầu dùng cả phòng, không phải một sinh viên hay một máy. Mô hình không được triển khai trong solver và bộ dữ liệu hiện tại không chứa thời điểm yêu cầu đến để ước lượng thời gian chờ thực tế.
+
+Xét mô hình tham chiếu $M/M/c$ trong một khoảng thời gian mà công suất gần như không đổi: có $c$ phòng thay thế được cho nhau dành cho yêu cầu phát sinh, yêu cầu đến theo quá trình Poisson với tốc độ $\lambda$, thời gian phục vụ theo phân phối mũ với tốc độ $\mu$ trên mỗi phòng, và yêu cầu được phục vụ theo thứ tự đến. Tốc độ đến và phục vụ phải được đo cùng đơn vị thời gian. Với $a=\lambda/\mu$ và $q=\lambda/(c\mu)$, hệ có trạng thái ổn định khi $q<1$. Khi đó, xác suất phải chờ $P_{\mathrm{wait}}$ và thời gian chờ trung bình trước khi được phục vụ $W_q$ được tính theo công thức Erlang C:
+
+\begin{align}
+    P_{\mathrm{wait}}
+        &= \frac{a^c/[c!(1-q)]}
+                {\displaystyle\sum_{n=0}^{c-1}a^n/n!+a^c/[c!(1-q)]}, \\
+    W_q &= \frac{P_{\mathrm{wait}}}{c\mu-\lambda}.
+\end{align}
+
+Ví dụ minh họa, nếu có hai phòng dành cho các yêu cầu phát sinh, mỗi phòng phục vụ trung bình một yêu cầu mỗi giờ và có trung bình một yêu cầu đến mỗi giờ, thì $q=0{,}5$, xác suất phải chờ là $1/3$ và thời gian chờ trung bình là 20 phút. Khi $\lambda$ tiến gần $c\mu$, thời gian chờ tăng mạnh; nếu công suất không đủ và $q\ge 1$ thì công thức ổn định không áp dụng. Tải $q$ của luồng phát sinh không phải hệ số sử dụng tuần $U_g$ ở công thức~\eqref{eq:su-dung-phong-tuan}.
+
+Trong thực tế, số phòng trống thay đổi theo ca, lớp thường phải chờ đến đầu ca mới và không phải phòng nào cũng đủ máy. Yêu cầu học bù còn có thể đến dồn sau một sự cố. Để dự báo chờ, cần thu thập thời điểm yêu cầu, ca được phục vụ, sức chứa cần thiết và công suất còn lại theo ca; khi đó có thể dùng mô phỏng theo ca để phản ánh lịch và điều kiện tương thích. Ví dụ trên chỉ diễn giải tác động của tải, không phải kết quả đo thời gian chờ của hệ thống.
+
 \section{Góc nhìn tồn kho: suất dự phòng phòng máy}
 \label{sec:ton-kho}
-% Ràng buộc mềm B-S4
+
+Một phòng máy trống trong ca là một suất dự phòng có thể dùng cho lớp bị ảnh hưởng. Khác với hàng hóa lưu kho, suất này không chuyển sang ca sau được. Gọi $m_t$ là số phòng máy khả dụng và $u_t$ là số đang sử dụng trong ca $t$, nên $m_t-u_t$ là số phòng còn trống. Ràng buộc mềm \rb{B-S4} dùng ngưỡng mặc định $\rho=0{,}85$ để đặt giới hạn sử dụng theo ca. Điểm phạt chưa nhân trọng số là
+
+\begin{equation}
+    P_4^B = \sum_{t\in T}\max\bigl\{0,\ u_t-\lfloor\rho m_t\rfloor\bigr\}.
+    \label{eq:phat-du-phong-phong-may}
+\end{equation}
+
+Điểm này đo tổng số phòng-ca dùng vượt ngưỡng, còn KPI số ca vượt ngưỡng chỉ đếm mỗi ca một lần. Với hai phòng khả dụng, $\lfloor 0{,}85\times 2\rfloor=1$, tức dùng cả hai phòng sẽ bị phạt một đơn vị. Việc làm tròn theo từng ca cũng tạo ra giới hạn mà hệ số tuần không thể hiện. Ví dụ, \code{medium\_b} có 48 buổi máy nhưng tổng giới hạn sau làm tròn chỉ là 42 phòng-ca. Vì vậy mọi lịch hợp lệ đều có $P_4^B\ge 6$, dù mức sử dụng tuần thấp hơn 85\%. Ràng buộc được giữ ở dạng mềm để các buổi vẫn có thể được xếp khi không đủ dư địa theo ngưỡng.
+
+Bảng~\ref{tab:du-phong-doi-phong} tổng hợp trung bình ba seed từ \code{lab\_reserve\_b.csv}. Với từng buổi máy, phép thử giả sử riêng phòng đang dùng hỏng đúng ca đó, giữ nguyên những buổi khác và tìm một phòng máy còn trống, khả dụng và đủ sức chứa. Các sự cố được xét độc lập, không cộng dồn.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Ảnh hưởng của trọng số B-S4 đến dự phòng phòng máy (trung bình ba seed)}
+    \label{tab:du-phong-doi-phong}
+    \small
+    \begin{tabularx}{\textwidth}{@{}lrrXX@{}}
+        \toprule
+        Bộ dữ liệu & Trọng số & Buổi máy & Buổi đổi được phòng cùng ca & Ca vượt ngưỡng dự phòng \\
+        \midrule
+        \code{medium\_b} &  0 & 48 & 19,67 & 11,00 \\
+        \code{medium\_b} & 30 & 48 & 32,67 &  6,00 \\
+        \code{large\_b}  &  0 & 63 & 52,67 &  2,67 \\
+        \code{large\_b}  & 30 & 63 & 60,00 &  0,00 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Khi tăng trọng số từ 0 lên 30, cả hai bộ đều có nhiều buổi đổi trực tiếp được sang phòng khác cùng ca hơn. Tuy nhiên, \code{large\_b} vẫn có 3 trong 63 buổi không đổi trực tiếp được dù không còn ca vượt ngưỡng: phòng trống không nhất thiết đủ máy. Kết quả đó không khẳng định ba buổi bắt buộc phải dời ca trong mọi phương án, vì phép thử không tìm cách hoán đổi nhiều lớp hoặc nhiều phòng. Vì vậy nên đọc đồng thời số ca vượt ngưỡng và số buổi đổi trực tiếp được. Nếu cần cam kết một phòng thay thế cho từng buổi, tiêu chí dự phòng phải xét thêm sức chứa của phòng so với sĩ số lớp.
