@@ -319,6 +319,11 @@ Mã D là lỗi định dạng dữ liệu (tài liệu này). Mã P là kiểm 
 | S03 | warning | Hết ngân sách khi dựng mô hình hoặc trước khi bắt đầu search; với A `two_phase` gồm dựng pha 1 và chuẩn bị pha 2 (phân giám thị), với B gồm dựng mô hình lịch tuần; PuLP hết ngân sách dựng mô hình cũng dùng mã này |
 | S04 | warning | Pha 2 của `two_phase` không tìm được cách phân giám thị; giải lại bằng `single` trong phần thời gian còn lại (spec A.7) |
 | S05 | info | `two_phase`: trạng thái của từng pha và tổng thời gian |
+| S06 | info | `strategy = "auto"`: chiến lược đã chọn (`single` hay `two_phase`) theo số môn (spec A.7) |
+| S07 | info | Chạy nhiều seed (`seeds`): trạng thái và Z của từng seed; lời giải trả về là lời giải có Z nhỏ nhất (spec A.7) |
+| S08 | info | Lịch do phương án đối chứng tham lam DSatur (`--solver baseline`, `src/baseline.py`) tạo, không phải ILP; trạng thái luôn `FEASIBLE`, không có `best_bound` |
+| S10 | info | Khởi động ấm (`warm_start`): Z của lịch tham lam dùng làm gợi ý và Z sau khi ILP cải thiện, hoặc báo đã giữ lịch tham lam vì ILP không tìm được lịch tốt hơn |
+| S09 | warning | Phương án đối chứng không tìm được chỗ cho một môn; trạng thái `UNKNOWN` (thuật toán tham lam thất bại không chứng minh bài toán vô nghiệm) |
 | N01 | warning | Chẩn đoán: bỏ một nhóm ràng buộc (giám thị, A-H2 hoặc A-H6) thì xếp được lịch; kèm gợi ý sửa dữ liệu. Có thể có nhiều N01 |
 | N02 | warning | Chẩn đoán: không nhóm nào riêng lẻ đủ, nhưng bỏ cả ba nhóm thì xếp được lịch (nhiều nguyên nhân cùng lúc) |
 | N03 | warning | Chẩn đoán: bỏ cả ba nhóm vẫn vô nghiệm; nguyên nhân ở phòng và số lượt (A-H1, A-H3, A-H4, A-H5) |
@@ -326,7 +331,8 @@ Mã D là lỗi định dạng dữ liệu (tài liệu này). Mã P là kiểm 
 | N05 | info | Chẩn đoán: tổng thời gian chẩn đoán |
 | I01 | error | Sự cố không hợp lệ: sai loại, mã phòng hoặc giảng viên không có trong dữ liệu, sai dạng ngày, ca ngoài 1–4 |
 | I02 | warning | Sự cố không ảnh hưởng gì (ngày hoặc ca không có trong lịch thi, hoặc giảng viên không coi thi), bị bỏ qua |
-| I03 | error | Không đọc được lịch cũ, lịch cũ không có lượt thi, hoặc lịch cũ không thuộc bộ dữ liệu này (khác môn, khác danh sách sinh viên, phòng hoặc ca lạ) |
+| I03 | error | Không đọc được lịch cũ, lịch cũ không có lượt thi, hoặc lịch cũ không thuộc bộ dữ liệu này (dưới một nửa cặp môn–sinh viên còn trong dữ liệu, phòng hoặc ca lạ) |
+| I05 | info | Bài A: dữ liệu thay đổi so với lịch cũ (môn mới, môn bị hủy, sinh viên đăng ký thêm hoặc rút môn); các môn mới hoặc có thêm sinh viên được mở lại khi xếp lại (spec A.14). Danh sách môn này nằm ở `reschedule.data_changes` |
 | I04 | info hoặc warning | Xếp lại: phạm vi cục bộ đã dùng (số môn mở lại), các phạm vi phải mở rộng, và bước giải trên toàn lịch có tìm được lời giải tốt hơn không (spec A.14). Mức warning khi hết thời gian mà chưa có lời giải |
 
 Mỗi thông báo có dạng (cũng là dạng xuất hiện trong file kết quả, mục 7):
@@ -349,7 +355,9 @@ Mọi khóa đều có giá trị mặc định. File cấu hình có thể ch�
 
 | Khóa | Kiểu | Mặc định | Mô tả |
 |---|---|---|---|
-| `strategy` | `"single"` hoặc `"two_phase"` | `"single"` | Giải một lần hay hai pha (spec A.7) |
+| `strategy` | `"single"`, `"two_phase"` hoặc `"auto"` | `"auto"` | Giải một lần hay hai pha (spec A.7). `auto` chọn `two_phase` khi có từ 15 môn trở lên, ngược lại `single`; PuLP và bài toán B hiểu `auto` là `single` |
+| `warm_start` | `null` hoặc `"baseline"` | `"baseline"` | Bài A: lấy lịch tham lam của `src/baseline.py` làm lời giải gợi ý cho CP-SAT; kết quả không bao giờ kém lịch tham lam (spec A.7). Không áp dụng khi xếp lại, chẩn đoán, PuLP |
+| `seeds` | `null` hoặc danh sách số nguyên ≥ 0 | `null` | Bài A: chạy lần lượt từng seed, chia đều `time_limit_sec`, giữ lời giải có Z nhỏ nhất; dừng sớm khi một seed đã chứng minh tối ưu. `null` hoặc một phần tử: chạy một lần với `random_seed` |
 | `time_limit_sec` | Số dương | `300` | Giới hạn thời gian, tính cả thời gian dựng mô hình. Với `two_phase` là tổng thời gian cả hai pha, kể cả khi phải giải lại bằng `single` (S04). Solver PuLP + CBC có thể chạy quá giới hạn này một chút; nếu vượt hạn cứng (giới hạn cộng thêm 30 giây hoặc 20%, lấy số lớn hơn) thì bị dừng với thông báo S01 |
 | `num_workers` | Số nguyên ≥ 1 | `8` | Số luồng CP-SAT. Không áp dụng cho CBC (CBC luôn chạy một luồng, xem `src/exam_solver_pulp.py`) |
 | `random_seed` | Số nguyên ≥ 0 | `0` | Hạt giống ngẫu nhiên của CP-SAT, để chạy lại cho cùng kết quả |
@@ -484,7 +492,7 @@ Mỗi phần tử là một lượt thi. Mảng được sắp xếp theo `date`
 | `rooms[].students` | Danh sách mã sinh viên ngồi phòng đó, sắp tăng dần |
 | `rooms[].proctors` | Đúng `proctors_per_room` mã giảng viên, sắp tăng dần; với lượt 2 ca, giữ nguyên ở cả hai ca |
 
-Quy tắc chia sinh viên vào phòng (spec A.10), để mọi lần chạy cho cùng kết quả: sắp các phòng của lượt theo `exam_capacity` giảm dần, nếu bằng nhau thì theo `room_id` tăng dần; sắp sinh viên theo `student_id` tăng dần (so sánh chuỗi); lấp đầy lần lượt từng phòng.
+Quy tắc chia sinh viên vào phòng (spec A.10), để mọi lần chạy cho cùng kết quả: sắp các phòng của lượt theo `exam_capacity` giảm dần, nếu bằng nhau thì theo `room_id` tăng dần; sắp sinh viên theo `student_id` tăng dần (so sánh chuỗi); lấp đầy lần lượt từng phòng. Riêng khi xếp lại (spec A.14), trước khi lấp đầy, mỗi sinh viên được giữ ở phòng của mình trong lịch cũ nếu phòng đó vẫn thuộc lượt và còn chỗ; nhờ vậy phòng cũ mà mô hình giữ lại (để tránh phạt đổi phòng A-R2) thực sự giữ đúng sinh viên cũ, không bị bỏ trống.
 
 Hệ quả là phòng cuối cùng có thể ít sinh viên. Phòng có 0 sinh viên chỉ có thể xuất hiện khi các phòng còn lại của lượt đã đủ chỗ, tức là phòng đó thừa. Với lời giải `OPTIMAL` và trọng số A-S3 hoặc A-S4 lớn hơn 0, điều này không xảy ra, vì bỏ phòng thừa sẽ giảm điểm phạt. Nó vẫn có thể xảy ra khi trạng thái là `FEASIBLE` (hết thời gian), hoặc khi cả hai trọng số A-S3 và A-S4 bằng 0. Khi đó phòng vẫn được giữ trong kết quả với `num_students = 0` và vẫn có đủ giám thị, đúng với lời giải của mô hình; bước hậu xử lý ghi thêm thông báo R01 để người dùng biết.
 
@@ -745,7 +753,7 @@ Thêm các khóa sau vào `config.json` (mục 6). Bài toán A bỏ qua các kh
 | `weights` | Đối tượng | | Thêm các khóa `B-S1` đến `B-S4`, mặc định `{"B-S1": 1, "B-S2": 50, "B-S3": 100, "B-S4": 30}` (spec B.6) |
 | `reschedule.weights` | Đối tượng | | Thêm `B-R1`, `B-R2`, mặc định `{"B-R1": 100, "B-R2": 20}` (spec B.9) |
 
-Với bài toán B, `strategy` luôn là `single`; cấu hình `two_phase` là lỗi D12. Các khóa `proctors_per_room`, `forbid_own_course`, `written_capacity_ratio`, `default_max_sittings_computer` không dùng.
+Với bài toán B, `strategy` luôn là `single` (`auto` được hiểu là `single`); cấu hình `two_phase` là lỗi D12. Khóa `allow_lecture_in_lab` (mặc định `false`) cho phép lớp lý thuyết học ở phòng máy, xem spec B.3. Các khóa `proctors_per_room`, `forbid_own_course`, `written_capacity_ratio`, `default_max_sittings_computer` không dùng.
 
 ### 9.9. Bảng ánh xạ sang mô hình
 
