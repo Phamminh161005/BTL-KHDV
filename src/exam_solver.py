@@ -20,7 +20,7 @@ from src.instance import Instance, Message, Sitting, Solution, SolveResult
 # Các nhóm ràng buộc có thể tạm bỏ khi chẩn đoán vô nghiệm (model_spec A.8, src/diagnose.py)
 RELAX_GROUPS = ("proctors", "A-H2", "A-H6")
 CHANGE_KEYS = ("A-R1", "A-R2", "A-R3", "A-R4")
-STRATEGIES = ("single", "two_phase", "auto")
+STRATEGIES = ("single", "two_phase", "auto", "lns")
 # strategy "auto": từ số môn này trở lên dùng two_phase. Thực nghiệm (experiments/README.md): toy, toy_gen
 # (5 môn) single chứng minh được tối ưu, còn two_phase chỉ cho cận dưới của pha 1; medium (30 môn), large
 # (60 môn) two_phase cho Z thấp hơn single 11-13% với cùng seed.
@@ -82,6 +82,10 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
         return result
     if config["strategy"] == "two_phase" and base is None and not relax and optimize:
         return _solve_two_phase(instance, config, started_at=started_at, deadline=deadline, hint=hint)
+    if config["strategy"] == "lns" and base is None and not relax and optimize:
+        # Tìm kiếm lân cận lớn trên cùng mô hình ILP (src/lns.py, model_spec A.7)
+        from src.lns import solve_lns
+        return solve_lns(instance, config, started_at=started_at, deadline=deadline, hint=hint)
     relax_proctors = "proctors" in relax
     if base is not None and change_weights is None:
         change_weights = config["reschedule"]["weights"]
@@ -828,8 +832,6 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
 
     # A.7: cố định x, u, q bằng nghiệm pha 1; mỗi lượt đã chọn giữ phòng/SV cố định.
     sittings = []
-    active: dict[tuple[str, tuple], str] = {}  # (phòng, ca) -> môn đang thi
-    long_pairs: set[tuple[str, tuple, tuple]] = set()
     for c in sorted(courses):
         for s in start[c]:
             if not phase1.Value(x[c, s]):
@@ -843,54 +845,9 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
                 else students_by_course[c]
             )
             sittings.append(Sitting(c, s, selected_rooms, selected_students))
-            for r in selected_rooms:
-                for t in cov[c, s]:
-                    active[r, t] = c
-                if courses[c].num_periods == 2:
-                    long_pairs.add((r, s, cov[c, s][1]))
     sittings.sort(key=lambda sitting: (sitting.start, sitting.course_id))
 
     # ---------------- PHA 2: chỉ biến w, A-H7/H8/H10/A-S5 ----------------
-    phase2_model = cp_model.CpModel()
-    # A.4/A-H8: w chỉ tồn tại cho phòng-ca đang dùng và giám thị không bận.
-    # A-H10: nếu bật forbid_own_course, loại luôn giám thị dạy môn đó.
-    w = {}
-    for (r, t), c in sorted(active.items()):
-        for g, lecturer in proctors.items():
-            if t in lecturer.busy:
-                continue
-            if config["forbid_own_course"] and c in lecturer.teaches:
-                continue
-            w[g, r, t] = phase2_model.NewBoolVar(f"w_{g}_{r}_{t[0]}_{t[1]}")
-
-    # A-H7: mỗi phòng-ca đang dùng có đúng nu giám thị.
-    for r, t in active:
-        phase2_model.Add(sum(w[g, r, t] for g in proctors if (g, r, t) in w) == nu)
-
-    # A-H7: lượt hai ca sử dụng đúng cùng danh sách giám thị tại cả hai ca.
-    for r, s, nxt in sorted(long_pairs):
-        for g in proctors:
-            phase2_model.Add(w.get((g, r, s), 0) == w.get((g, r, nxt), 0))
-
-    # A-H8: một giám thị không coi hai phòng cùng một ca; ca bận đã loại ở miền.
-    for g in proctors:
-        for t in slots:
-            phase2_model.Add(sum(w[g, r, t] for r in rooms if (g, r, t) in w) <= 1)
-
-    # A-S5: cân bằng số ca coi thi giữa giám thị, dạng bất đẳng thức như single.
-    loads = []
-    for g in proctors:
-        load = phase2_model.NewIntVar(0, len(slots), f"load_{g}")
-        phase2_model.Add(load == sum(var for (gg, r, t), var in w.items() if gg == g))
-        loads.append(load)
-    max_load = phase2_model.NewIntVar(0, len(slots), "max_proctor_load")
-    min_load = phase2_model.NewIntVar(0, len(slots), "min_proctor_load")
-    for load in loads:
-        phase2_model.Add(max_load >= load)
-        phase2_model.Add(min_load <= load)
-    phase2_model.Minimize(weights["A-S5"] * (max_load - min_load))
-
-    phase2 = cp_model.CpSolver()
     # A.7: pha 2 nhận toàn bộ thời gian còn lại (bao gồm phần pha 1 tiết kiệm).
     if remaining() <= 0:
         return SolveResult(
@@ -904,8 +861,7 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
                 )
             ],
         )
-    configure(phase2, remaining())
-    status2 = phase2.Solve(phase2_model)
+    status2, proctoring, load_values = assign_proctors(instance, config, sittings, remaining())
     if status2 not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         reason = statuses.get(status2, "UNKNOWN")
         # A.7: pha 2 không có nghiệm chưa chứng minh bài toán đầy đủ vô nghiệm.
@@ -933,13 +889,6 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
             messages=messages,
         )
 
-    proctoring: dict = {}
-    for (g, r, t), var in w.items():
-        if phase2.Value(var):
-            proctoring.setdefault((r, t), []).append(g)
-    for gs in proctoring.values():
-        gs.sort()
-
     # A.6: tính lại CHÍNH XÁC sáu điểm phạt từ nghiệm x, u, q và w.
     # Không lấy thẳng a/b/max_load/min_load vì các biến phụ chỉ bị chặn một phía;
     # khi solver dừng ở FEASIBLE, chúng có thể chưa bằng giá trị phạt thực tế.
@@ -956,7 +905,6 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         for i in student_courses
         for d, d2 in instance.day_pairs
     )
-    load_values = [phase2.Value(load) for load in loads]
     penalties = {
         "A-S1": int(exact_p1),
         "A-S2": int(exact_p2),
@@ -988,3 +936,77 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         solver_name=solver_name,
         messages=messages,
     )
+
+
+def assign_proctors(instance: Instance, config: dict, sittings: list[Sitting], seconds: float):
+    """Pha 2 của two_phase (A.7): lịch, phòng, sinh viên đã cố định, chỉ phân giám thị (A-H7, A-H8, A-H10)
+    và cân bằng tải coi thi (A-S5). Dùng chung cho two_phase và lns.
+
+    Trả (trạng thái CP-SAT, proctoring {(phòng, ca): [giám thị]}, danh sách tải coi thi của từng giám thị).
+    Khi không có nghiệm, proctoring rỗng và danh sách tải rỗng."""
+    nu = int(config["proctors_per_room"])
+    proctors, rooms, slots = instance.proctors, instance.rooms, instance.slots
+    active: dict[tuple[str, tuple], str] = {}  # (phòng, ca) -> môn đang thi
+    long_pairs: set[tuple[str, tuple, tuple]] = set()
+    for st in sittings:
+        cover = instance.covered(st.course_id, st.start)
+        for r in st.rooms:
+            for t in cover:
+                active[r, t] = st.course_id
+            if len(cover) == 2:
+                long_pairs.add((r, cover[0], cover[1]))
+
+    model = cp_model.CpModel()
+    # A.4/A-H8: w chỉ tồn tại cho phòng-ca đang dùng và giám thị không bận.
+    # A-H10: nếu bật forbid_own_course, loại luôn giám thị dạy môn đó.
+    w = {}
+    for (r, t), c in sorted(active.items()):
+        for g, lecturer in proctors.items():
+            if t in lecturer.busy:
+                continue
+            if config["forbid_own_course"] and c in lecturer.teaches:
+                continue
+            w[g, r, t] = model.NewBoolVar(f"w_{g}_{r}_{t[0]}_{t[1]}")
+
+    # A-H7: mỗi phòng-ca đang dùng có đúng nu giám thị.
+    for r, t in active:
+        model.Add(sum(w[g, r, t] for g in proctors if (g, r, t) in w) == nu)
+
+    # A-H7: lượt hai ca sử dụng đúng cùng danh sách giám thị tại cả hai ca.
+    for r, s, nxt in sorted(long_pairs):
+        for g in proctors:
+            model.Add(w.get((g, r, s), 0) == w.get((g, r, nxt), 0))
+
+    # A-H8: một giám thị không coi hai phòng cùng một ca; ca bận đã loại ở miền.
+    for g in proctors:
+        for t in slots:
+            model.Add(sum(w[g, r, t] for r in rooms if (g, r, t) in w) <= 1)
+
+    # A-S5: cân bằng số ca coi thi giữa giám thị, dạng bất đẳng thức như single.
+    loads = []
+    for g in proctors:
+        load = model.NewIntVar(0, len(slots), f"load_{g}")
+        model.Add(load == sum(var for (gg, r, t), var in w.items() if gg == g))
+        loads.append(load)
+    max_load = model.NewIntVar(0, len(slots), "max_proctor_load")
+    min_load = model.NewIntVar(0, len(slots), "min_proctor_load")
+    for load in loads:
+        model.Add(max_load >= load)
+        model.Add(min_load <= load)
+    model.Minimize(config["weights"]["A-S5"] * (max_load - min_load))
+
+    solver = cp_model.CpSolver()
+    solver.parameters.log_search_progress = False
+    solver.parameters.max_time_in_seconds = float(seconds)
+    solver.parameters.num_search_workers = int(config["num_workers"])
+    solver.parameters.random_seed = int(config["random_seed"])
+    status = solver.Solve(model)
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return status, {}, []
+    proctoring: dict = {}
+    for (g, r, t), var in w.items():
+        if solver.Value(var):
+            proctoring.setdefault((r, t), []).append(g)
+    for gs in proctoring.values():
+        gs.sort()
+    return status, proctoring, [solver.Value(load) for load in loads]

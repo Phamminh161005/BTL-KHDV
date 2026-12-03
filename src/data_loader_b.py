@@ -45,8 +45,9 @@ def read_problem_b(folder: str, config: dict, messages: list[Message]) -> LoadRe
     """Đọc dữ liệu khi cấu hình đã được đọc. Gom hết thông báo, không dừng ở lỗi đầu tiên."""
     rd = _Reader(messages)
     name = os.path.basename(os.path.normpath(folder))
-    if config["strategy"] == "two_phase":
-        rd.add("D12", "error", "Bài toán B chỉ dùng chiến lược single, không dùng two_phase", "config.json")
+    if config["strategy"] in ("two_phase", "lns"):
+        rd.add("D12", "error", f"Bài toán B chỉ dùng chiến lược single, không dùng {config['strategy']}",
+               "config.json")
 
     data: dict[str, Optional[list[Row]]] = {}
     for fname in SCHEMA_B:

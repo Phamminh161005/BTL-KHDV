@@ -411,6 +411,32 @@ Kết quả thử ở A.13 cho thấy phần giám thị làm thời gian chứn
 - `strategy = "auto"` (mặc định trong `configs/default.json`): dùng `two_phase` khi có từ 15 môn trở lên, ngược lại `single`. Ngưỡng dựa trên thực nghiệm A.13: `toy`, `toy_gen` (5 môn) thì `single` chứng minh được tối ưu, còn `two_phase` chỉ có cận của pha 1; `medium` (30 môn), `large` (60 môn) thì `two_phase` cho $Z$ thấp hơn 11–13% với cùng seed. Chiến lược đã chọn ghi trong thông báo S06. PuLP và bài B hiểu `auto` là `single`.
 - `seeds = [s_1, ..., s_n]`: lời giải CP-SAT nhiều luồng phụ thuộc `random_seed` (A.13: cùng `medium`, $Z$ từ 12268 đến 14231 tùy seed). Solver chạy lần lượt từng seed, chia đều phần thời gian còn lại cho các seed chưa chạy, giữ lời giải có $Z$ nhỏ nhất, dừng sớm nếu một seed đã chứng minh tối ưu. Cận dưới trả về là cận lớn nhất của các lần chạy (mỗi lần giải cùng mô hình nên cận nào cũng hợp lệ). Kết quả từng seed ghi trong thông báo S07. Tổng thời gian vẫn là `time_limit_sec`.
 
+#### Tìm kiếm lân cận lớn (`strategy = "lns"`)
+
+Với `medium` và `large`, CP-SAT không hội tụ trong thời gian giới hạn khi giải cả mô hình một lần: cùng một mô hình, các seed cho $Z$ chênh nhau tới khoảng 15%. Chiến lược `lns` (`src/lns.py`) giữ nguyên mô hình ILP A.4–A.6 và bộ giải CP-SAT, chỉ đổi cách gọi bộ giải:
+
+1. **Lời giải xuất phát:** lịch tham lam của `src/baseline.py` (dưới 1 giây, thỏa mọi ràng buộc cứng). Nếu tham lam không xếp được thì dùng lời giải `two_phase` chạy trong 30% ngân sách.
+2. **Lặp:** chọn một vùng lân cận $F \subset C$ (tập môn được mở lại), cố định mọi lượt thi của các môn ngoài $F$, giải mô hình con bằng CP-SAT (tối đa 6 giây) với lịch hiện tại làm lời giải gợi ý. Nhận lịch mới nếu $Z$ không tăng.
+3. **Phân giám thị** cho lịch cuối bằng pha 2 của `two_phase`. Nếu không phân được, hoặc $Z$ đầy đủ không tốt hơn lời giải xuất phát, thì trả lời giải xuất phát.
+
+Mô hình con là mô hình pha 1 (biến $x, u, q$; A-H1–A-H6, A-H9, ràng buộc bổ trợ cuối A.5; A-S1–A-S4, A-S6) sau khi thay giá trị các biến của môn ngoài $F$:
+
+- Phòng đã bị lượt cố định chiếm ở ca $t$ bị loại khỏi miền của $u$.
+- Ca mà sinh viên đã có lượt cố định bị loại khỏi miền của $x$ (môn không chia lượt) hoặc $q$ (môn chia lượt). Nhờ vậy A-H2 giữa phần cố định và phần mở lại tự thỏa.
+- Số lượt cố định trong ngày của mỗi sinh viên đi vào A-S1, A-S2 như hằng số: $a_{i,d} \ge E^{F}_{i,d} + \bar{E}_{i,d} - 1$.
+- Vế phải của ràng buộc bổ trợ trừ đi số phòng mà các lượt cố định đã dùng ở ca $t$.
+
+Mọi lịch nhận được vì vậy thỏa toàn bộ ràng buộc cứng của bài toán đầy đủ. Lời giải gợi ý gồm cả các biến phụ $a, b$, để CP-SAT nhận ngay lịch hiện tại làm lời giải đầu tiên và mô hình con không bao giờ trả lịch kém hơn.
+
+Hai kiểu vùng lân cận, mỗi vòng chọn ngẫu nhiên một kiểu:
+
+- **Theo ngày:** mọi môn có lượt thi trong $k$ ngày liên tiếp.
+- **Theo xung đột:** bắt đầu từ một môn ngẫu nhiên, lần lượt thêm môn có nhiều sinh viên chung nhất với các môn đã chọn, tới khi đủ khoảng $|C| \cdot k / |D|$ môn.
+
+$k$ bắt đầu bằng 3 và tự điều chỉnh: mô hình con giải tới tối ưu mà không cải thiện thì tăng $k$; hết thời gian mà không cải thiện thì giảm $k$.
+
+LNS chỉ cải thiện lời giải, không chứng minh tối ưu. Cận dưới trả về là cận tĩnh (`src/bounds.py`), và trạng thái là `FEASIBLE` trừ khi $Z$ bằng cận đó. Thông báo S11 ghi số vòng, số lần cải thiện, $Z$ trước và sau. Xếp lại (A.14) và chẩn đoán (A.8) vẫn giải một lần như cũ.
+
 #### Phương án đối chứng và khởi động ấm
 
 `src/baseline.py` xếp lịch bằng thuật toán tham lam: lần lượt chọn môn theo thứ tự DSatur (môn có các môn xung đột chiếm nhiều ca nhất được xếp trước, hòa thì môn xung đột với nhiều môn hơn), đặt môn vào ca hợp lệ làm $Z$ tăng ít nhất so với các môn đã xếp, chọn phòng lớn trước và giám thị đang coi ít nhất. Thuật toán thỏa mọi ràng buộc cứng nhưng chỉ nhìn từng bước, không quay lại sửa môn đã xếp. Nó có hai vai trò:
