@@ -51,6 +51,17 @@ STATUS_NOTES = {
     "INFEASIBLE": "Không có lịch thỏa tất cả ràng buộc cứng. Hãy kiểm tra số phòng, ca trống và giám thị.",
     "UNKNOWN": "Hết thời gian nhưng chưa tìm được lịch hợp lệ. Có thể tăng thời gian giải rồi chạy lại.",
 }
+BASELINE_NOTE = ("Lịch của phương án đối chứng xếp tham lam (src/baseline.py): hợp lệ nhưng không tối ưu hóa; "
+                 "dùng để so sánh với lịch CP-SAT ở tab So sánh hai lịch.")
+
+
+def status_note(schedule):
+    """Giải thích trạng thái; lịch của phương án đối chứng có ghi chú riêng (nó không tối ưu hóa, không phải hết giờ)."""
+    if str(schedule.get("meta", {}).get("solver", "")).startswith("Baseline") and schedule["status"] == "FEASIBLE":
+        return BASELINE_NOTE
+    return STATUS_NOTES[schedule["status"]]
+
+
 PENALTY_NOTES = {
     "A-S1": "Hạn chế sinh viên thi từ hai môn trong một ngày.",
     "A-S2": "Giãn cách các môn thi của cùng sinh viên.",
@@ -288,6 +299,35 @@ def _config_form():
         )
         cfg["forbid_own_course"] = forbid
 
+        strategies = ["auto", "single", "two_phase"]
+        default_strategy = defaults["strategy"] if defaults["strategy"] in strategies else "auto"
+        cfg["strategy"] = st.selectbox(
+            "strategy (chiến lược giải CP-SAT)", strategies, index=strategies.index(default_strategy),
+            key="cfg_strategy",
+            help="auto: từ 15 môn trở lên giải hai pha, ít hơn giải một lần (model_spec A.7). PuLP luôn giải một lần.",
+        )
+        seeds_text = st.text_input(
+            "seeds (chạy nhiều seed, giữ lời giải tốt nhất)", value="", key="cfg_seeds",
+            placeholder="ví dụ: 0 1 2 — để trống: chạy một lần",
+            help="Thời gian giải được chia đều cho các seed; dừng sớm nếu một seed đã chứng minh tối ưu.",
+        )
+        warm = st.checkbox(
+            "Khởi động ấm từ lịch tham lam", value=defaults.get("warm_start") == "baseline", key="cfg_warm",
+            help="Dùng lịch của phương án tham lam (src/baseline.py) làm điểm xuất phát cho CP-SAT; kết quả không "
+                 "bao giờ kém lịch tham lam (model_spec A.7).",
+        )
+        cfg["warm_start"] = "baseline" if warm else None
+        cfg["seeds"] = None
+        if seeds_text.strip():
+            try:
+                seeds = [int(v) for v in seeds_text.replace(",", " ").split()]
+                if any(v < 0 for v in seeds):
+                    raise ValueError
+                cfg["seeds"] = seeds
+            except ValueError:
+                st.error("seeds phải là các số nguyên ≥ 0, cách nhau bởi dấu cách hoặc dấu phẩy.")
+                valid = False
+
     with col2:
         st.markdown("Trọng số ràng buộc mềm (số nguyên ≥ 0)")
         weights = {}
@@ -303,7 +343,7 @@ def _config_form():
         cfg["weights"] = weights
 
     # Các giá trị cố định lấy mặc định
-    for key in ["strategy", "num_workers", "random_seed", "proctors_per_room",
+    for key in ["num_workers", "random_seed", "proctors_per_room",
                  "written_capacity_ratio", "default_max_sittings_computer"]:
         cfg[key] = defaults[key]
 
@@ -338,7 +378,8 @@ def page_input():
         if not datasets:
             st.warning("Không tìm thấy bộ dữ liệu nào trong thư mục data/.")
             return
-        dataset_name = st.selectbox("Chọn bộ dữ liệu", datasets)
+        dataset_name = st.selectbox("Chọn bộ dữ liệu", datasets,
+                                    index=datasets.index("toy") if "toy" in datasets else 0)
         if dataset_name:
             data_dir = str(DATA_DIR / dataset_name)
     else:
@@ -381,12 +422,19 @@ def page_input():
     # Bước 4b: Chọn solver
     solver_choice = st.radio(
         "Solver",
-        ["CP-SAT (mặc định)", "PuLP"],
+        ["CP-SAT (mặc định)", "PuLP", "Xếp tham lam (đối chứng)"],
         horizontal=True,
         help="CP-SAT (Google OR-Tools) là solver chính. PuLP (CBC) là solver đối chứng: chậm hơn nhiều, "
-             "chỉ hỗ trợ chiến lược single và thường không giải được bộ medium trong giới hạn thời gian.",
+             "chỉ hỗ trợ chiến lược single và thường không giải được bộ medium trong giới hạn thời gian. "
+             "Xếp tham lam (src/baseline.py) không tối ưu, dùng để so sánh: lưu ra baseline.json, rồi so với "
+             "schedule.json của CP-SAT ở tab So sánh hai lịch.",
     )
-    solver = "cp-sat" if solver_choice.startswith("CP-SAT") else "pulp"
+    solver = ("cp-sat" if solver_choice.startswith("CP-SAT")
+              else "pulp" if solver_choice == "PuLP" else "baseline")
+    if solver == "pulp" and (cfg.get("strategy") == "two_phase" or cfg.get("seeds")):
+        st.caption("PuLP chỉ giải một lần với một seed: bỏ qua lựa chọn two_phase và seeds.")
+    if solver == "pulp":
+        cfg = dict(cfg, strategy="single", seeds=None, warm_start=None)
 
     # Bước 5: Nút xếp lịch
     # Bật forbid_own_course mà thiếu teaching.csv thì bộ đọc dữ liệu sẽ báo lỗi D11 khi chạy: chặn ngay từ đây.
@@ -402,7 +450,8 @@ def page_input():
 
     if run_clicked:
         config_path_tmp = _write_temp_config(cfg)
-        out_path = os.path.join(str(OUTPUT_DIR / dataset_name), "schedule.json")
+        out_name = "baseline.json" if solver == "baseline" else "schedule.json"   # không ghi đè lịch ILP
+        out_path = os.path.join(str(OUTPUT_DIR / dataset_name), out_name)
 
         try:
             with st.spinner("Đang xếp lịch, vui lòng chờ..."):
@@ -419,7 +468,7 @@ def page_input():
         st.session_state["schedule_path"] = out_path
         st.session_state["run_summary"] = _run_summary(schedule, out_path)
         st.session_state["run_data_dir"] = data_dir
-        # Vẽ lại cả trang: tab "Xem kết quả" được vẽ trước tab này, nên phải chạy lại thì mới hiện kết quả mới.
+        # Vẽ lại cả trang để thông báo kết quả và tab "2. Xem kết quả" dùng đúng lịch vừa xếp.
         st.rerun()
 
     # Chỉ nhắc lại kết quả khi bộ dữ liệu đang chọn đúng là bộ vừa chạy
@@ -432,10 +481,10 @@ def _run_summary(schedule, out_path):
     """Thông báo sau khi chạy, theo đúng trạng thái kết quả: trả về (loại thông báo, nội dung)."""
     status = schedule["status"]
     violations = schedule.get("violations") or []
-    where = f"Kết quả lưu tại {out_path}; xem chi tiết ở tab Xem kết quả."
+    where = f"Kết quả lưu tại {out_path}; xem chi tiết ở tab \"2. Xem kết quả\"."
     if status in ("OPTIMAL", "FEASIBLE") and not violations:
         kind = "success" if status == "OPTIMAL" else "warning"
-        return kind, f"Đã xếp xong ({status}). {STATUS_NOTES[status]} {where}"
+        return kind, f"Đã xếp xong ({status}). {status_note(schedule)} {where}"
     if violations:
         return "error", f"Lịch tìm được có {len(violations)} vi phạm ràng buộc cứng, không được dùng. {where}"
     errors = [m["message"] for m in schedule.get("messages", []) if m.get("level") == "error"]
@@ -478,11 +527,11 @@ def show_schedule(schedule):
     """Hiển thị kết quả lịch thi (các màn hình MANH-1)."""
     status = schedule["status"]
     cols = st.columns(4)
-    cols[0].metric("Trạng thái", status, help=STATUS_NOTES[status])
+    cols[0].metric("Trạng thái", status, help=status_note(schedule))
     cols[1].metric("Giá trị mục tiêu", format_value(schedule.get("objective")), help="Tổng điểm phạt đã nhân trọng số; càng nhỏ càng tốt.")
     cols[2].metric("Cận dưới tốt nhất", format_value(schedule.get("best_bound")), help="Cận dưới solver chứng minh được; bằng mục tiêu khi tối ưu.")
     cols[3].metric("Thời gian giải (giây)", format_value(schedule.get("solve_time_sec")), help=KPI_NOTES["solve_time_sec"])
-    (st.success if status == "OPTIMAL" else st.info if status == "FEASIBLE" else st.error)(STATUS_NOTES[status])
+    (st.success if status == "OPTIMAL" else st.info if status == "FEASIBLE" else st.error)(status_note(schedule))
     show_messages(schedule)
     if status not in ("OPTIMAL", "FEASIBLE"):
         return
@@ -567,25 +616,52 @@ def page_view():
 # Phần 3: So sánh hai lịch (MANH-3)
 # ---------------------------------------------------------------------------
 
+def _parse_schedule(raw, label):
+    """Đọc nội dung một file lịch thi; trả về dict, hoặc None kèm thông báo lỗi."""
+    try:
+        schedule = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(schedule, dict) or schedule.get("status") not in STATUS_NOTES:
+            raise ValueError("Thiếu trạng thái hợp lệ.")
+        return schedule
+    except (UnicodeError, ValueError, json.JSONDecodeError) as exc:
+        st.error(f"Không đọc được {label}: {exc}")
+        return None
+
+
 def _load_schedule_file(label, key):
     """Đọc file schedule.json từ file tải lên hoặc đường dẫn, trả về dict hoặc None."""
     uploaded = st.file_uploader(f"Tải {label}", type=["json"], key=f"cmp_upload_{key}")
     default_path = str(DEFAULT_RESULT_PATH) if key == "a" else ""
     path = st.text_input(f"Đường dẫn {label}", value=default_path, key=f"cmp_path_{key}")
+    if uploaded is not None:
+        return _parse_schedule(uploaded.getvalue(), label)
+    if not path:
+        return None
     try:
-        if uploaded is not None:
-            raw = uploaded.getvalue()
-        elif path:
-            raw = Path(path).read_bytes()
-        else:
-            return None
-        schedule = json.loads(raw.decode("utf-8-sig"))
-        if not isinstance(schedule, dict) or schedule.get("status") not in STATUS_NOTES:
-            raise ValueError("Thiếu trạng thái hợp lệ.")
-        return schedule
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
         st.error(f"Không đọc được {label}: {exc}")
         return None
+    return _parse_schedule(raw, label)
+
+
+# Các file lịch mà app ghi vào output/<bộ dữ liệu>/
+SAVED_SCHEDULES = {
+    "schedule.json": "Lịch tối ưu ILP (schedule.json)",
+    "baseline.json": "Lịch xếp tham lam (baseline.json)",
+    "reschedule.json": "Lịch sau khi xếp lại (reschedule.json)",
+}
+
+
+def _saved_schedules():
+    """{bộ dữ liệu: [các file lịch đã chạy]} trong thư mục output/."""
+    found = {}
+    if OUTPUT_DIR.is_dir():
+        for folder in sorted(p for p in OUTPUT_DIR.iterdir() if p.is_dir()):
+            files = [name for name in SAVED_SCHEDULES if (folder / name).is_file()]
+            if files:
+                found[folder.name] = files
+    return found
 
 
 CHANGE_LABELS = {"time": "Dời ca", "rooms": "Đổi phòng", "proctors": "Đổi giám thị",
@@ -687,13 +763,33 @@ def page_compare():
     """Trang so sánh hai lịch thi."""
     st.header("So sánh hai lịch")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Lịch A")
-        sched_a = _load_schedule_file("lịch A", "a")
-    with col2:
-        st.subheader("Lịch B")
-        sched_b = _load_schedule_file("lịch B", "b")
+    st.caption("Đặt hai lịch cạnh nhau, ví dụ lịch ILP (Lịch A) với lịch xếp tham lam (Lịch B). "
+               "Cột chênh lệch âm nghĩa là Lịch B nhỏ hơn Lịch A.")
+    saved = _saved_schedules()
+    modes = (["Chọn từ kết quả đã chạy"] if saved else []) + ["Tải file hoặc nhập đường dẫn"]
+    mode = st.radio("Cách chọn lịch", modes, horizontal=True, key="cmp_mode")
+    if mode == "Chọn từ kết quả đã chạy":
+        dataset = st.selectbox("Bộ dữ liệu đã chạy", list(saved), key="cmp_saved_dataset")
+        files = saved[dataset]
+        col1, col2 = st.columns(2)
+        file_a = col1.selectbox("Lịch A", files, index=0, format_func=SAVED_SCHEDULES.get,
+                                key=f"cmp_saved_a_{dataset}")
+        default_b = files.index("baseline.json") if "baseline.json" in files else len(files) - 1
+        file_b = col2.selectbox("Lịch B", files, index=default_b, format_func=SAVED_SCHEDULES.get,
+                                key=f"cmp_saved_b_{dataset}")
+        if len(files) < 2:
+            st.info("Bộ này mới có một lịch. Ở tab \"1. Nhập dữ liệu và xếp lịch\", chọn solver "
+                    "\"Xếp tham lam (đối chứng)\" rồi bấm Xếp lịch để có lịch đối chứng.")
+        sched_a = _parse_schedule((OUTPUT_DIR / dataset / file_a).read_bytes(), "lịch A")
+        sched_b = _parse_schedule((OUTPUT_DIR / dataset / file_b).read_bytes(), "lịch B")
+    else:
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("Lịch A")
+            sched_a = _load_schedule_file("lịch A", "a")
+        with col2:
+            st.subheader("Lịch B")
+            sched_b = _load_schedule_file("lịch B", "b")
 
     if sched_a is None or sched_b is None:
         st.info("Vui lòng chọn cả hai file lịch để so sánh.")
@@ -716,7 +812,8 @@ def page_incident():
     if not datasets:
         st.warning("Không tìm thấy bộ dữ liệu nào trong thư mục data/.")
         return
-    dataset_name = st.selectbox("Bộ dữ liệu", datasets, key="incident_dataset")
+    dataset_name = st.selectbox("Bộ dữ liệu", datasets, key="incident_dataset",
+                                index=datasets.index("toy") if "toy" in datasets else 0)
     data_dir = str(DATA_DIR / dataset_name)
 
     base_upload = st.file_uploader("Tải lịch gốc (schedule.json)", type=["json"], key="incident_base_upload")
@@ -1094,39 +1191,55 @@ def page_experiments():
 # ---------------------------------------------------------------------------
 
 def main():
-    st.set_page_config(page_title="Lịch thi", layout="wide")
-    st.title("Lịch thi cuối kỳ")
+    st.set_page_config(page_title="Xếp lịch phòng thi và phòng máy", layout="wide")
+    st.title("Hệ thống xếp lịch phòng thi và phòng máy")
+    st.caption("A. Lịch thi cuối kỳ  ·  B. Lịch học tuần có phòng máy  ·  Thực nghiệm. "
+               "Trong mỗi phần, các tab đi theo thứ tự làm việc: nhập, xếp, xem, so sánh, xử lý sự cố.")
 
-    tab_view, tab_input, tab_compare, tab_incident, tab_week_b, tab_incident_b, tab_experiment_b, tab_experiments = st.tabs([
-        "Xem kết quả",
-        "Nhập dữ liệu và xếp lịch",
-        "So sánh hai lịch",
-        "Sự cố và xếp lại",
-        "Lịch học tuần B",
-        "Sự cố B",
-        "Thực nghiệm B",
-        "Kết quả thực nghiệm",
-    ])
-    with tab_view:
-        page_view()
-    with tab_input:
-        page_input()
-    with tab_compare:
-        page_compare()
-    with tab_incident:
-        page_incident()
-    from app.timetable_b import page_timetable_b, page_incident_b
+    from app.timetable_b import page_analysis_b, page_incident_b, page_timetable_b
     from app.experiments_b import page_experiments_b
 
-    with tab_week_b:
-        page_timetable_b(DATA_DIR, OUTPUT_DIR)
-    with tab_incident_b:
-        page_incident_b(DATA_DIR, OUTPUT_DIR)
-    with tab_experiment_b:
-        page_experiments_b(Path(os.environ.get("EXAM_APP_RESULTS_DIR", ROOT / "experiments" / "results")))
-    with tab_experiments:
-        page_experiments()
-
+    part_a, part_b, part_exp = st.tabs([
+        "A. Lịch thi",
+        "B. Lịch học tuần (phòng máy)",
+        "Thực nghiệm",
+    ])
+    with part_a:
+        tab_input, tab_view, tab_compare, tab_incident = st.tabs([
+            "1. Nhập dữ liệu và xếp lịch",
+            "2. Xem kết quả",
+            "3. So sánh hai lịch",
+            "4. Sự cố và xếp lại",
+        ])
+        with tab_input:
+            page_input()
+        with tab_view:
+            page_view()
+        with tab_compare:
+            page_compare()
+        with tab_incident:
+            page_incident()
+    with part_b:
+        tab_week_b, tab_analysis_b, tab_incident_b = st.tabs([
+            "1. Xếp và xem lịch học tuần",
+            "2. Phân tích phòng máy",
+            "3. Sự cố và xếp lại B",
+        ])
+        with tab_week_b:
+            page_timetable_b(DATA_DIR, OUTPUT_DIR)
+        with tab_analysis_b:
+            page_analysis_b(DATA_DIR)
+        with tab_incident_b:
+            page_incident_b(DATA_DIR, OUTPUT_DIR)
+    with part_exp:
+        tab_exp_a, tab_exp_b = st.tabs([
+            "Thực nghiệm bài A",
+            "Thực nghiệm bài B",
+        ])
+        with tab_exp_a:
+            page_experiments()
+        with tab_exp_b:
+            page_experiments_b(Path(os.environ.get("EXAM_APP_RESULTS_DIR", ROOT / "experiments" / "results")))
 
 if __name__ == "__main__":
     main()
