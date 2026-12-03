@@ -67,7 +67,7 @@ def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
     relax = frozenset(relax)
     if relax - set(RELAX_GROUPS):
         raise ValueError(f"Nhóm ràng buộc không hỗ trợ: {sorted(relax - set(RELAX_GROUPS))}")
-    if config.get("strategy", "single") != "single":
+    if config.get("strategy", "single") not in ("single", "auto"):  # B nhỏ, "auto" luôn là single (B.8)
         raise ValueError("Bài toán B chỉ hỗ trợ strategy=single")
     weights = DEFAULT_WEIGHTS | config.get("weights", {})
     if any(not isinstance(weights[k], int) or isinstance(weights[k], bool) or weights[k] < 0 for k in DEFAULT_WEIGHTS):
@@ -113,7 +113,7 @@ def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
                     waste.append((room.capacity - cls.size) * var)
                     if t in lecturer.avoid:
                         avoid.append(var)
-                    if cls.needs_lab:
+                    if room.room_type == "lab":   # M_t đếm theo loại phòng (khớp validator_b)
                         labs[t].append(var)
             model.add(sum(by_class[k]) == cls.sessions)  # B-H1, y domain: H3/H4/H6
         for variables in by_room_slot.values():

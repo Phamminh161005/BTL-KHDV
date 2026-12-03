@@ -65,7 +65,7 @@ def validate_b(instance: InstanceB, timetable: dict) -> list[dict]:
         if room.capacity < cls.size:
             add("B-H3", f"Lớp {cls.class_id} có {cls.size} sinh viên, phòng {rid} chỉ có {room.capacity} chỗ",
                 session_ids=[sid], class_id=cls.class_id, room_id=rid)
-        if room.room_type != cls.room_type:
+        if room.room_type not in instance.room_types_for(cls.class_id):
             need = "phòng máy" if cls.needs_lab else "phòng thường"
             add("B-H4", f"Lớp {cls.class_id} cần {need} nhưng xếp vào phòng {rid} ({room.room_type})",
                 session_ids=[sid], class_id=cls.class_id, room_id=rid)
@@ -122,9 +122,11 @@ def compute_penalties_b(instance: InstanceB, timetable: dict, rho: float) -> dic
         per_day[key] = per_day.get(key, 0) + 1
     extra = sum(n - 1 for n in per_day.values() if n > 1)
 
+    # M_t: số phòng máy đang có lớp ở ca t. Đếm theo loại phòng, nên khi bật allow_lecture_in_lab, lớp lý thuyết
+    # học ở phòng máy cũng làm giảm dự phòng; khi tắt, đúng bằng số buổi của lớp thực hành như model_spec B.6.
     labs_used: dict[tuple[int, int], int] = {}
     for s in sessions:
-        if instance.classes[s["class_id"]].needs_lab:
+        if instance.rooms[s["room_id"]].room_type == "lab":
             labs_used[_slot(s)] = labs_used.get(_slot(s), 0) + 1
     over = sum(max(0, n - instance.lab_limit(t, rho)) for t, n in labs_used.items() if t in set(instance.slots))
 

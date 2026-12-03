@@ -64,6 +64,8 @@ class InstanceB:
     classes: dict[str, ClassB]          # K
     lecturers: dict[str, LecturerB]     # mọi giảng viên trong lecturers.csv; G là những người có lớp
     groups: dict[str, list[str]]        # H -> K_h, các class_id đã sắp xếp
+    # Cấu hình allow_lecture_in_lab (model_spec B.3): lớp lý thuyết được học cả ở phòng máy
+    allow_lecture_in_lab: bool = False
 
     @property
     def days(self) -> list[int]:
@@ -87,10 +89,18 @@ class InstanceB:
         """R^M."""
         return [r for r, room in self.rooms.items() if room.room_type == "lab"]
 
+    def room_types_for(self, class_id: str) -> tuple[str, ...]:
+        """Loại phòng lớp k được dùng (B-H4): lớp thực hành chỉ phòng máy; lớp lý thuyết phòng thường, và cả phòng
+        máy nếu bật allow_lecture_in_lab."""
+        if self.classes[class_id].needs_lab:
+            return ("lab",)
+        return ("normal", "lab") if self.allow_lecture_in_lab else ("normal",)
+
     def rooms_for(self, class_id: str) -> list[str]:
         """R_k: phòng đúng loại và đủ chỗ (B-H3, B-H4)."""
         cls = self.classes[class_id]
-        return [r for r, room in self.rooms.items() if room.room_type == cls.room_type and room.capacity >= cls.size]
+        types = self.room_types_for(class_id)
+        return [r for r, room in self.rooms.items() if room.room_type in types and room.capacity >= cls.size]
 
     def slots_for(self, class_id: str, room_id: str) -> list[WeekSlot]:
         """T_{k,r}: ca không bận của phòng r và của giảng viên lớp k (B-H5, B-H6)."""
