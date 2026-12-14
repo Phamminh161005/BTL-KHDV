@@ -162,6 +162,7 @@ def test_toy_app_and_lookups(toy):
     assert not app.exception
     # metric[0] của tab "2. Xem kết quả" là "Trạng thái"
     assert view(app).metric[0].value == "OPTIMAL"
+    assert any(s.value == "Tổng quan" for s in view(app).subheader)
     assert len(app.tabs) >= 4
     assert set(view(app).dataframe[1].value["Chỉ số"]) == set(KPI_NOTES)
     assert len(view(app).dataframe[0].value) == 6
@@ -178,6 +179,38 @@ def test_toy_app_and_lookups(toy):
     view(app).text_input[1].set_value("KHONG_TON_TAI").run()
     assert any("Không tìm thấy" in info.value for info in app.info)
     assert not app.exception
+
+
+def test_objective_presets_reset_advanced_weights():
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    app.selectbox(key="objective_A").select("students").run()
+    assert app.number_input(key="weight_A-S1").value == 400
+    assert app.number_input(key="weight_A-S6").value == 200
+    app.number_input(key="weight_A-S1").set_value(125).run()
+    assert app.selectbox(key="objective_A").value == "custom"
+    assert app.number_input(key="weight_A-S1").value == 125
+    app.selectbox(key="objective_A").select("balanced").run()
+    assert app.number_input(key="weight_A-S1").value == 100
+    assert not app.exception
+
+
+def test_compare_objectives_saves_two_runs_with_identical_settings(app_dirs):
+    _, output_dir = app_dirs
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    next(n for n in app.number_input if n.label.startswith("time_limit_sec")).set_value(5).run()
+    app.button(key="objective_compare_A").click().run()
+    comparison = tab(app, "3. So sánh hai lịch")
+    assert not app.exception
+    assert app.session_state["a_workflow"] == "3. So sánh hai lịch"
+    assert any(s.value == "Kết quả so sánh hai mục tiêu" for s in comparison.subheader)
+    runs = [json.loads((output_dir / "toy" / "objectives_a" / f"objective_{i}.json").read_text(encoding="utf-8"))
+            for i in (1, 2)]
+    first, second = [r["meta"]["config"] for r in runs]
+    assert {k: v for k, v in first.items() if k != "weights"} == {k: v for k, v in second.items() if k != "weights"}
+    assert first["time_limit_sec"] == second["time_limit_sec"] == 5
+    assert first["weights"]["A-S1"] != second["weights"]["A-S1"]
+    assert all(r["meta"]["dataset"] == "toy" and not r["violations"] for r in runs)
+    assert not (output_dir / "toy" / "schedule.json").exists()
 
 
 def test_upload_takes_priority_over_path(toy):
@@ -226,6 +259,7 @@ def test_no_schedule_for_unsolved_status(tmp_path, toy, status):
     app = open_result(path)
     assert view(app).metric[0].value == status
     assert app.error
+    assert not any(s.value == "Tổng quan" for s in view(app).subheader)
 
 
 def test_real_input_error_from_cli(tmp_path):

@@ -87,7 +87,7 @@ Giao diện chia ba phần, mỗi phần có các tab con xếp theo thứ tự 
 
 ```
 A. Lịch thi                    1. Nhập dữ liệu và xếp lịch | 2. Xem kết quả | 3. So sánh hai lịch | 4. Sự cố và xếp lại
-B. Lịch học tuần (phòng máy)   1. Xếp và xem lịch học tuần | 2. Phân tích phòng máy | 3. Sự cố và xếp lại B
+B. Lịch học tuần (phòng máy)   1. Xếp và xem lịch học tuần | 2. Phân tích phòng máy | 3. Sự cố và xếp lại B | 4. So sánh hai lịch B
 Thực nghiệm                    Thực nghiệm bài A | Thực nghiệm bài B
 ```
 
@@ -114,7 +114,7 @@ Phần A (bài toán A):
 
 Phần xem kết quả:
 
-- Tổng quan có trạng thái, mục tiêu, cận dưới, thời gian giải, điểm phạt A-S1 đến A-S6
+- Tóm tắt kết quả có trạng thái, mục tiêu, cận dưới, thời gian giải, điểm phạt A-S1 đến A-S6
   chưa nhân trọng số và toàn bộ KPI (kèm giải thích tiếng Việt). Giá trị `null` không được coi là 0.
 - Thông báo chia theo lỗi/cảnh báo/thông tin; vi phạm ràng buộc cứng được tô nổi bật.
 - Lịch ngày × 4 ca hiển thị môn và phòng; lượt thi hai ca xuất hiện ở cả hai ô.
@@ -122,16 +122,32 @@ Phần xem kết quả:
   Giờ là khung giữ phòng; file kết quả không chứa tên giảng viên.
 - Nút "Xuất Excel" tạo hai sheet: "Lịch tổng" (mỗi phòng/lượt một dòng) và
   "Sinh viên theo phòng" (mỗi sinh viên/phòng/lượt một dòng).
-- `INPUT_ERROR`, `INFEASIBLE`, `UNKNOWN` chỉ hiển thị tổng quan và thông báo,
-  không vẽ lịch hoặc cho xuất lịch.
+- `INPUT_ERROR`, `INFEASIBLE`, `UNKNOWN` chỉ hiển thị tóm tắt và thông báo,
+  không vẽ lịch/bản đồ nhiệt hoặc cho xuất lịch.
 
 Kiểm thử giao diện: `pytest tests/test_app.py`. Test chạy bằng AppTest trên bản sao dữ liệu toy trong
 thư mục tạm (biến môi trường `EXAM_APP_DATA_DIR`, `EXAM_APP_OUTPUT_DIR`), không ghi vào `data/` và `output/` của repo.
 
+### Mục tiêu ưu tiên và bản đồ nhiệt (A/B)
+
+- Chọn **Cân bằng**, **Ưu tiên sinh viên**, **Tiết kiệm tài nguyên** hoặc **Ưu tiên giảng viên** trước khi xếp lịch.
+  Các hệ số nằm trong [objective_presets.json](configs/objective_presets.json) và nhân với trọng số mặc định của từng bài.
+  Mở **Nâng cao** để xem hoặc sửa trọng số; sửa tay chuyển lựa chọn sang **Tùy chỉnh**.
+- Mở **So sánh hai mục tiêu**, chọn hai bộ trọng số và chạy. Hai lượt dùng chung dữ liệu, ràng buộc và thiết lập giải,
+  kể cả seed, số luồng và giới hạn thời gian **mỗi lượt**. Tab **So sánh hai lịch** hiển thị trạng thái, cấu hình,
+  KPI và điểm phạt chưa nhân trọng số. Không so trực tiếp tổng điểm giữa hai bộ trọng số. Kết quả ghi riêng ở
+  `output/<bộ dữ liệu>/objectives_a/` hoặc `objectives_b/`; không ghi đè lịch thường. Xếp tham lam không hỗ trợ so sánh mục tiêu.
+- Trong **Tổng quan**, chọn chỉ số: bài A có phòng dùng/phòng rảnh, sinh viên đang thi, giám thị đang coi/giám thị rảnh
+  và số sinh viên thi ít nhất hai môn mỗi ngày. Bài B có phòng thường, phòng máy (đánh dấu vượt ngưỡng dự phòng)
+  và số giảng viên đang dạy. Phòng bận không vào mẫu số; lượt thi hai ca tính ở cả hai ca.
+- Rê chuột lên ô xem chi tiết; nhấp ô để lọc lưới lịch bên dưới, nhấp đúp để bỏ lọc. Viền đỏ đánh dấu ca có vi phạm cứng.
+  Bản đồ nhiệt cần CSV gốc tương ứng; có thể thử ngay với hai lịch tham chiếu `toy` và `toy_b`.
+  Xem [kết quả hiệu chỉnh](experiments/README.md#thử-nghiệm-mục-tiêu-ưu-tiên-ct02) trên `medium` và `medium_b`.
+
 ## Giao diện bài toán B
 
 - 1. Xếp và xem lịch học tuần: chọn bộ dữ liệu B (bộ có `week_slots.csv` và `classes.csv`, mặc định `toy_b`; danh sách của bài A không chứa các bộ này). Nguồn "Kết quả đã lưu" đọc `output/<tên bộ dữ liệu>/timetable.json`; nút "Chạy xếp lịch B" giải bằng CP-SAT với `configs/problem_b.json`, ghi file đó rồi hiển thị ngay. Nguồn "Tải CSV lên" nhận các file CSV của một bộ dữ liệu B (data_schema mục 9), báo lỗi dữ liệu nếu có, rồi chạy và hiển thị như bộ có sẵn; kết quả ghi vào `output/upload_b/timetable.json`. Nguồn "Mẫu toy_b tham chiếu" mở lịch tối ưu cố định `tests/reference/toy_timetable.json` (Z = 355), chỉ dùng cho `toy_b`.
-- Lưới Thứ × ca và danh sách buổi lọc đồng thời theo phòng, giảng viên, nhóm bắt buộc (nhóm không chứa lớp tự chọn). Bảng KPI tính trên toàn lịch, tính lại từ dữ liệu đầu vào chứ không đọc số trong JSON. Excel xuất các buổi đang lọc và KPI toàn lịch. Lịch có vi phạm ràng buộc cứng thì chỉ hiện danh sách vi phạm, không hiện lịch và không cho xuất.
+- Lưới Thứ × ca và danh sách buổi lọc đồng thời theo phòng, giảng viên, nhóm bắt buộc (nhóm không chứa lớp tự chọn). Bảng KPI tính trên toàn lịch, tính lại từ dữ liệu đầu vào chứ không đọc số trong JSON. Excel xuất các buổi đang lọc và KPI toàn lịch. Lịch có vi phạm ràng buộc cứng thì hiện bản đồ nhiệt để chẩn đoán và danh sách vi phạm, không hiện lưới lịch hoặc cho xuất.
 - 2. Phân tích phòng máy: dùng lịch B đang mở ở tab 1; hàng đợi Erlang C (nếu cấp phòng máy theo yêu cầu, không xếp lịch), Erlang B (yêu cầu đột xuất bị từ chối), newsvendor (số phòng máy dự phòng tối ưu mỗi ca) và bảng độ nhạy; các tham số chỉnh được ngay trên tab.
 - 3. Sự cố và xếp lại B: khai báo một hoặc nhiều sự cố cùng lúc, mỗi sự cố là một phòng hoặc giảng viên bận (một ca hoặc cả ngày), hoặc một lớp mới; xem các buổi bị ảnh hưởng trực tiếp và xuất `incidents_b.json`. Nút "Xếp lại B" gọi `reschedule_b` (model_spec B.9) với lịch đang mở, ghi `output/<tên bộ dữ liệu>/retimetable.json`, rồi hiện bảng các buổi bị dời ca, đổi phòng hoặc thêm mới. Có thể nhập đường dẫn một `retimetable.json` khác để so sánh với lịch đang mở.
 - Thực nghiệm bài B (phần Thực nghiệm): đọc `perf_b.csv` và `lab_reserve_b.csv` do `experiments/perf_b.py` ghi trong `experiments/results/` (đổi được qua `EXAM_APP_RESULTS_DIR`). Biểu đồ thời gian giải theo bộ dữ liệu và seed, kèm mốc 5 phút; bảng so sánh tắt/bật B-S4 theo số buổi máy phải dời ca, số buổi chỉ cần đổi phòng và số ca vượt ngưỡng dự phòng khi một phòng máy hỏng. Ô "Dùng dữ liệu mẫu tổng hợp" đọc `experiments/samples/`, chỉ để xem giao diện.

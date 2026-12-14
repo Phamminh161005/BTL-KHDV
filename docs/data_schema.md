@@ -527,6 +527,7 @@ Validator kiểm tra lời giải độc lập với solver (spec A.10) và ghi 
 ```
 
 `code` là mã ràng buộc cứng trong scope. `refs` chứa các mã liên quan để giao diện có thể làm nổi bật.
+Khi xác định được một ca cụ thể, `refs` có thể thêm `date` (YYYY-MM-DD) và `period` để đánh dấu ô trên bản đồ nhiệt.
 
 Ngoài việc soát lịch trong file kết quả, validator còn soát phần giám thị trong lời giải gốc của solver trước khi gộp. Lý do: file kết quả chỉ ghi một danh sách giám thị cho mỗi phòng của một lượt, nên không thể hiện được hai lỗi "lượt 2 ca đổi giám thị giữa hai ca" và "giám thị được xếp vào phòng không có ai thi". Hai lỗi này được báo với mã A-H7.
 

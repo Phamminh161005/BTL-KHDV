@@ -67,9 +67,26 @@ def test_run_solver_from_ui_writes_and_shows_timetable(tmp_path, monkeypatch):
     assert next(m for m in app.metric if m.label == "Buổi học đang hiển thị").value == "24"
 
 
+def test_compare_b_uses_current_custom_weights_and_opens_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXAM_APP_OUTPUT_DIR", str(tmp_path))
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.number_input(key="b_time_limit").set_value(5.0).run()
+    app.number_input(key="weight_B-S2").set_value(333).run()
+    app.selectbox(key="compare_second_B").select("custom").run()
+    app.button(key="objective_compare_B").click().run()
+    assert not app.exception
+    assert app.session_state["b_workflow"] == "4. So sánh hai lịch B"
+    pair = [json.loads((tmp_path / "toy_b" / "objectives_b" / f"objective_{i}.json").read_text(encoding="utf-8"))
+            for i in (1, 2)]
+    assert [r["meta"]["config"]["weights"]["B-S2"] for r in pair] == [50, 333]
+    assert all(r["meta"]["config"]["time_limit_sec"] == 5 for r in pair)
+
+
 def test_weekly_timetable_and_required_group_filter():
     app = open_b()
     assert next(m for m in app.metric if m.label == "Buổi học đang hiển thị").value == "24"
+    weekly = next(t for t in app.tabs if t.label == "1. Xếp và xem lịch học tuần")
+    assert any(s.value == "Tổng quan" for s in weekly.subheader)
     app.selectbox(key="b_group").select("K67-KHMT").run()
     assert not app.exception
     frame = next(d.value for d in app.dataframe if "session_id" in d.value.columns)
@@ -256,6 +273,18 @@ def test_compare_matches_class_slot_before_moved_session():
     changes = compare_timetables(old, new)
     assert len(changes) == 1
     assert changes[0]["Thay đổi"] == "time"
+
+
+def test_unsolved_b_result_hides_heatmap(tmp_path):
+    app = open_b()
+    schedule = json.loads(REFERENCE.read_text(encoding="utf-8"))
+    schedule["status"] = "UNKNOWN"
+    path = tmp_path / "unknown.json"
+    path.write_text(json.dumps(schedule), encoding="utf-8")
+    app.text_input(key="b_path_Mẫu toy_b tham chiếu_toy_b").set_value(str(path)).run()
+    assert not app.exception
+    weekly = next(t for t in app.tabs if t.label == "1. Xếp và xem lịch học tuần")
+    assert not any(s.value == "Tổng quan" for s in weekly.subheader)
 
 
 def test_bad_result_does_not_leave_stale_incident_state(tmp_path):

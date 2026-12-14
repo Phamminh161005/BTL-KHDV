@@ -139,11 +139,12 @@ def validate(instance: Instance, schedule: dict, config: dict) -> list[dict]:
             for k in occupied[s["sitting_id"]]:
                 room_use.setdefault((rid, s["date"], k), []).append(s["sitting_id"])
                 if (dt.date.fromisoformat(s["date"]), k) in instance.rooms[rid].busy:
-                    add("A-H6", f"Phòng {rid} bận ở ca {k} ngày {s['date']}", room_id=rid, sitting_id=s["sitting_id"])
+                    add("A-H6", f"Phòng {rid} bận ở ca {k} ngày {s['date']}", room_id=rid, sitting_id=s["sitting_id"],
+                        date=s["date"], period=k)
     for (rid, date, k), sids in room_use.items():
         if len(sids) > 1:
             add("A-H4", f"Phòng {rid} ca {k} ngày {date} có nhiều lượt: {', '.join(sids)}", room_id=rid,
-                sitting_ids=sids)
+                sitting_ids=sids, date=date, period=k)
 
     # A-H7, A-H8, A-H10: giám thị
     proctors = instance.proctors
@@ -166,13 +167,14 @@ def validate(instance: Instance, schedule: dict, config: dict) -> list[dict]:
                     at_time.setdefault((g, s["date"], k), []).append(s["sitting_id"] + "/" + room["room_id"])
                     if (dt.date.fromisoformat(s["date"]), k) in lec.busy:
                         add("A-H8", f"Giám thị {g} bận ở ca {k} ngày {s['date']}", lecturer_id=g,
-                            sitting_id=s["sitting_id"])
+                            sitting_id=s["sitting_id"], date=s["date"], period=k)
                 if config["forbid_own_course"] and course is not None and course.course_id in lec.teaches:
                     add("A-H10", f"Giám thị {g} coi thi môn mình dạy {course.course_id}", lecturer_id=g,
                         sitting_id=s["sitting_id"])
     for (g, date, k), places in at_time.items():
         if len(places) > 1:
-            add("A-H8", f"Giám thị {g} coi nhiều phòng ở ca {k} ngày {date}: {', '.join(places)}", lecturer_id=g)
+            add("A-H8", f"Giám thị {g} coi nhiều phòng ở ca {k} ngày {date}: {', '.join(places)}", lecturer_id=g,
+                date=date, period=k)
     return out
 
 
@@ -198,5 +200,5 @@ def validate_raw_proctoring(instance: Instance, solution: Solution) -> list[dict
             out.append({"code": "A-H7",
                         "message": f"Phòng {rid} ca {t[1]} ngày {t[0].isoformat()} không có lượt thi nhưng "
                                    f"có giám thị {sorted(names)}",
-                        "refs": {"room_id": rid}})
+                        "refs": {"room_id": rid, "date": t[0].isoformat(), "period": t[1]}})
     return out

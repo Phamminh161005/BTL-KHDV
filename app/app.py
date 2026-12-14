@@ -28,6 +28,8 @@ import streamlit as st
 from openpyxl import Workbook
 
 from experiments.update_report import QUALITY_RATIO, SLA_SECONDS, resch_quality_ok, resch_time_ok
+from app.heatmap import show_heatmap
+from app.objectives import comparison_controls, objective_weights, show_objective_comparison
 from src.config import load_config
 
 DEFAULT_RESULT_PATH = ROOT / "tests" / "reference" / "toy_schedule.json"
@@ -99,11 +101,14 @@ def format_value(value, ratio=False):
     return f"{value:.2%}" if ratio else str(value)
 
 
-def calendar_rows(sittings):
+def calendar_rows(sittings, slot_filter=None):
     rows = []
-    for date in sorted({s["date"] for s in sittings}):
+    dates = [slot_filter[0]] if slot_filter else sorted({s["date"] for s in sittings})
+    for date in dates:
         row = {"Ngày": date}
         for period, hours in PERIODS.items():
+            if slot_filter and slot_filter[1] not in (None, period):
+                continue
             entries = [
                 f"{s['course_id']} - {s['course_name']} | Phòng: "
                 + ", ".join(r["room_id"] for r in s["rooms"])
@@ -274,7 +279,7 @@ def _show_data_preview(load_result):
 
 
 def _config_form():
-    """Hiển thị form cấu hình, trả về (config_dict, config_valid)."""
+    """Trả về cấu hình, cờ hợp lệ và cấu hình mặc định dùng cho các preset."""
     st.subheader("Cấu hình")
     # Giá trị mặc định lấy từ configs/default.json (khóa thiếu được điền theo src.config.DEFAULT_CONFIG)
     config_file = CONFIGS_DIR / "default.json"
@@ -330,25 +335,14 @@ def _config_form():
                 valid = False
 
     with col2:
-        st.markdown("Trọng số ràng buộc mềm (số nguyên ≥ 0)")
-        weights = {}
-        for key in ["A-S1", "A-S2", "A-S3", "A-S4", "A-S5", "A-S6"]:
-            default_w = defaults["weights"][key]
-            w = st.number_input(
-                f"{key}", min_value=0, value=default_w, step=1,
-                help=PENALTY_NOTES.get(key, ""), key=f"weight_{key}",
-            )
-            if not isinstance(w, int) or w < 0:
-                valid = False
-            weights[key] = w
-        cfg["weights"] = weights
+        cfg["weights"] = objective_weights("A", defaults, PENALTY_NOTES)
 
     # Các giá trị cố định lấy mặc định
     for key in ["num_workers", "random_seed", "proctors_per_room",
                  "written_capacity_ratio", "default_max_sittings_computer"]:
         cfg[key] = defaults[key]
 
-    return cfg, valid
+    return cfg, valid, defaults
 
 
 def _write_temp_config(cfg):
@@ -418,7 +412,7 @@ def page_input():
     _show_data_preview(load_result)
 
     # Bước 4: Cấu hình
-    cfg, config_valid = _config_form()
+    cfg, config_valid, defaults = _config_form()
 
     # Bước 4b: Chọn solver
     solver_choice = st.radio(
@@ -445,6 +439,12 @@ def page_input():
                  "Hãy bổ sung teaching.csv hoặc tắt tùy chọn này.")
     can_run = load_result.ok and config_valid and not missing_teaching
     run_clicked = st.button("Xếp lịch", disabled=not can_run, type="primary")
+    comparison = comparison_controls(data_dir, cfg, defaults, problem="A", solver=solver,
+                                     output_dir=OUTPUT_DIR / dataset_name / "objectives_a", enabled=can_run)
+    if comparison:
+        st.session_state["objective_pair_A"] = comparison
+        st.session_state["open_objectives_A"] = True
+        st.rerun()
 
     if not config_valid:
         st.info("Cấu hình không hợp lệ. Hãy kiểm tra lại các giá trị.")
@@ -524,7 +524,36 @@ def show_messages(schedule):
         st.info("Không có thông báo hoặc vi phạm được ghi trong file.")
 
 
-def show_schedule(schedule):
+def _show_schedule_heatmap(schedule, data_dir):
+    from src.data_loader import load_instance
+    from src.reschedule import apply_incidents
+    from src.validator import validate
+
+    meta = schedule.get("meta") or {}
+    dataset = meta.get("dataset")
+    source = Path(data_dir) if data_dir else DATA_DIR / dataset if dataset in _available_datasets() else None
+    if source is None:
+        st.caption("Bản đồ nhiệt cần dữ liệu CSV gốc tương ứng với lịch.")
+        return None
+    config_path = _write_temp_config(meta.get("config") or {})
+    try:
+        loaded = load_instance(str(source), config_path)
+    finally:
+        os.unlink(config_path)
+    if not loaded.ok or loaded.config["problem"] != "A":
+        st.caption("Không đọc được dữ liệu CSV gốc để tính bản đồ nhiệt.")
+        return None
+    incidents = (schedule.get("reschedule") or {}).get("incidents", [])
+    if incidents:
+        apply_incidents(loaded.instance, incidents, loaded.messages)
+        if any(message.level == "error" for message in loaded.messages):
+            st.caption("Không áp dụng được dữ liệu sự cố để tính bản đồ nhiệt.")
+            return None
+    violations = schedule.get("violations", []) + validate(loaded.instance, schedule, loaded.config)
+    return show_heatmap(loaded.instance, {**schedule, "violations": violations}, problem="A")
+
+
+def show_schedule(schedule, data_dir=None):
     """Hiển thị kết quả lịch thi (các màn hình MANH-1)."""
     status = schedule["status"]
     cols = st.columns(4)
@@ -537,6 +566,12 @@ def show_schedule(schedule):
     if status not in ("OPTIMAL", "FEASIBLE"):
         return
 
+    selected_slot = None
+    if schedule.get("sittings"):
+        try:
+            selected_slot = _show_schedule_heatmap(schedule, data_dir)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            st.warning(f"Không tính được bản đồ nhiệt: {exc}")
     st.subheader("Điểm phạt A-S1 đến A-S6")
     penalties = schedule.get("penalties") or {}
     st.caption("Điểm phạt chưa nhân trọng số; không phải phần đóng góp trực tiếp vào giá trị mục tiêu.")
@@ -558,7 +593,7 @@ def show_schedule(schedule):
     with calendar:
         st.subheader("Lịch ngày × ca")
         st.caption("Lượt thi hai ca xuất hiện ở cả hai ô. Giờ hiển thị là khung giữ phòng, không phải giờ nộp bài.")
-        st.dataframe(calendar_rows(sittings), hide_index=True, width="stretch", row_height=140)
+        st.dataframe(calendar_rows(sittings, selected_slot), hide_index=True, width="stretch", row_height=140)
     with rooms:
         room_id = st.selectbox("Chọn phòng", sorted({row["Phòng"] for row in rows}))
         if room_id is not None:
@@ -591,7 +626,7 @@ def page_view():
             for key in ("schedule_result", "schedule_path", "run_summary", "run_data_dir"):
                 st.session_state.pop(key, None)
             st.rerun()
-        show_schedule(st.session_state["schedule_result"])
+        show_schedule(st.session_state["schedule_result"], st.session_state.get("run_data_dir"))
         return
 
     uploaded = st.file_uploader("Tải file kết quả schedule.json", type=["json"])
@@ -741,7 +776,10 @@ def _show_comparison(old, new):
         })
     st.dataframe(pen_rows, hide_index=True, width="stretch")
 
-    # Bảng lượt thi thay đổi
+    _show_sitting_changes(old, new)
+
+
+def _show_sitting_changes(old, new):
     st.subheader("Các lượt thi thay đổi")
     changed, summary = compare_schedules(old, new)
     if not changed:
@@ -767,8 +805,19 @@ def page_compare():
     st.caption("Đặt hai lịch cạnh nhau, ví dụ lịch ILP (Lịch A) với lịch xếp tham lam (Lịch B). "
                "Cột chênh lệch âm nghĩa là Lịch B nhỏ hơn Lịch A.")
     saved = _saved_schedules()
-    modes = (["Chọn từ kết quả đã chạy"] if saved else []) + ["Tải file hoặc nhập đường dẫn"]
+    comparison = st.session_state.get("objective_pair_A")
+    comparison_label = "Hai mục tiêu vừa chạy"
+    modes = ([comparison_label] if comparison else []) + (["Chọn từ kết quả đã chạy"] if saved else []) + ["Tải file hoặc nhập đường dẫn"]
+    if st.session_state.pop("open_objectives_A_mode", False):
+        st.session_state["cmp_mode"] = comparison_label
     mode = st.radio("Cách chọn lịch", modes, horizontal=True, key="cmp_mode")
+    if mode == comparison_label:
+        show_objective_comparison(comparison, problem="A", kpi_notes=KPI_NOTES, penalty_notes=PENALTY_NOTES,
+                                  ratios={"room_utilization_normal", "room_utilization_lab", "seat_fill_rate"})
+        _, (sched_a, sched_b) = comparison
+        if all(s["status"] in ("OPTIMAL", "FEASIBLE") and not s["violations"] for s in (sched_a, sched_b)):
+            _show_sitting_changes(sched_a, sched_b)
+        return
     if mode == "Chọn từ kết quả đã chạy":
         dataset = st.selectbox("Bộ dữ liệu đã chạy", list(saved), key="cmp_saved_dataset")
         files = saved[dataset]
@@ -1197,7 +1246,7 @@ def main():
     st.caption("A. Lịch thi cuối kỳ  ·  B. Lịch học tuần có phòng máy  ·  Thực nghiệm. "
                "Trong mỗi phần, các tab đi theo thứ tự làm việc: nhập, xếp, xem, so sánh, xử lý sự cố.")
 
-    from app.timetable_b import page_analysis_b, page_incident_b, page_timetable_b
+    from app.timetable_b import page_analysis_b, page_incident_b, page_objective_comparison_b, page_timetable_b
     from app.experiments_b import page_experiments_b
 
     part_a, part_b, part_exp = st.tabs([
@@ -1206,12 +1255,15 @@ def main():
         "Thực nghiệm",
     ])
     with part_a:
+        if st.session_state.pop("open_objectives_A", False):
+            st.session_state["a_workflow"] = "3. So sánh hai lịch"
+            st.session_state["open_objectives_A_mode"] = True
         tab_input, tab_view, tab_compare, tab_incident = st.tabs([
             "1. Nhập dữ liệu và xếp lịch",
             "2. Xem kết quả",
             "3. So sánh hai lịch",
             "4. Sự cố và xếp lại",
-        ])
+        ], key="a_workflow", on_change="rerun")
         with tab_input:
             page_input()
         with tab_view:
@@ -1221,17 +1273,22 @@ def main():
         with tab_incident:
             page_incident()
     with part_b:
-        tab_week_b, tab_analysis_b, tab_incident_b = st.tabs([
+        if st.session_state.pop("open_objectives_B", False):
+            st.session_state["b_workflow"] = "4. So sánh hai lịch B"
+        tab_week_b, tab_analysis_b, tab_incident_b, tab_compare_b = st.tabs([
             "1. Xếp và xem lịch học tuần",
             "2. Phân tích phòng máy",
             "3. Sự cố và xếp lại B",
-        ])
+            "4. So sánh hai lịch B",
+        ], key="b_workflow", on_change="rerun")
         with tab_week_b:
             page_timetable_b(DATA_DIR, OUTPUT_DIR)
         with tab_analysis_b:
             page_analysis_b(DATA_DIR)
         with tab_incident_b:
             page_incident_b(DATA_DIR, OUTPUT_DIR)
+        with tab_compare_b:
+            page_objective_comparison_b()
     with part_exp:
         tab_exp_a, tab_exp_b = st.tabs([
             "Thực nghiệm bài A",

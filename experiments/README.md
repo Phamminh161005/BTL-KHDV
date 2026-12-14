@@ -639,3 +639,27 @@ Ca có 3 phòng máy rảnh (`medium_b`):
 - Giữ 1 phòng dự phòng mỗi ca (tức đúng mức B-S4 với ngưỡng 85% khi có 3–4 phòng máy) là hợp lý trong một vùng rộng: xác suất hỏng từ khoảng 5% đến 10% với chi phí bỏ trống vừa phải.
 - Nếu phòng máy rất ít hỏng (dưới 2–3% mỗi ca) thì không cần dự phòng, và ngưỡng 85% của B-S4 là thận trọng hơn mức cần thiết. Nếu hỏng nhiều (trên 15%) và để trống rẻ thì nên giữ 2 phòng, tức hạ ngưỡng xuống khoảng 33–50% (3–4 phòng máy).
 - Kết luận đổi chậm theo tham số: phải thay đổi xác suất hỏng gấp đôi hoặc chi phí gấp vài lần thì số phòng dự phòng mới đổi 1 đơn vị. Vì vậy dù p và c_o là giả định, khuyến nghị "giữ 1 phòng máy dự phòng mỗi ca" khá vững.
+
+## Thử nghiệm mục tiêu ưu tiên CT02
+
+Chạy tuần tự bốn cấu hình trong `configs/objective_presets.json` với OR-Tools 9.15, seed 0, 8 luồng;
+chỉ đổi trọng số. Bài A dùng `auto` và giới hạn 55 giây, bài B dùng `single` và giới hạn 20 giây.
+Các cột điểm phạt là giá trị **chưa nhân trọng số**. Mọi lịch bên dưới có 0 vi phạm cứng.
+
+| Bộ dữ liệu | Mục tiêu | Trạng thái | Giây | Điểm phạt theo thứ tự S1…S6 (A) hoặc S1…S4 (B) |
+| --- | --- | --- | ---: | --- |
+| `medium` | Cân bằng | FEASIBLE | 45,829 | 8, 520, 34, 279, 1, 5 |
+| `medium` | Sinh viên | FEASIBLE | 45,875 | 5, 388, 24, 350, 1, 20 |
+| `medium` | Tài nguyên | FEASIBLE | 46,000 | 14, 537, 35, 279, 1, 4 |
+| `medium` | Giảng viên | FEASIBLE | 46,234 | 11, 495, 33, 374, 1, 9 |
+| `medium_b` | Cân bằng | OPTIMAL | 3,984 | 1177, 0, 0, 6 |
+| `medium_b` | Sinh viên | OPTIMAL | 3,750 | 1177, 0, 0, 6 |
+| `medium_b` | Tài nguyên | OPTIMAL | 3,953 | 1177, 0, 0, 6 |
+| `medium_b` | Giảng viên | OPTIMAL | 3,532 | 1177, 0, 0, 6 |
+
+- A: mục tiêu sinh viên giảm số sinh viên thi dồn từ 8 xuống 5, nhưng tăng số lượt bổ sung. Mục tiêu tài nguyên
+  giảm số lượt bổ sung từ 5 xuống 4, nhưng điểm phạt tách phòng tăng và số sinh viên thi dồn từ 8 lên 14.
+  Chênh lệch tải giám thị giữ ở 1 ca, nên chưa quan sát được cải thiện cho preset giảng viên.
+- B: lịch cân bằng đã có 0 buổi dồn lớp trong ngày và 0 buổi vào ca giảng viên muốn tránh. Cả bốn lần giải đạt cùng
+  bộ điểm phạt. Do đó tiêu chí mọi preset cải thiện KPI mục tiêu chưa đạt trên hai bộ mẫu; không suy diễn từ tổng điểm
+  đã nhân trọng số hoặc từ một lần chạy chưa chứng minh tối ưu.

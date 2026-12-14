@@ -12,7 +12,10 @@ from pathlib import Path
 import streamlit as st
 from openpyxl import Workbook
 
-from src.data_loader_b import load_instance_b
+from app.heatmap import show_heatmap
+from app.objectives import comparison_controls, objective_weights, show_objective_comparison
+from src.config import load_config
+from src.data_loader_b import load_instance_b, read_problem_b
 from src.kpi_b import compute_kpi
 from src import service_analysis as sa
 from src.validator_b import validate_b
@@ -33,6 +36,12 @@ KPI_NOTES_B = {
     "solve_time_sec": "Thời gian solver; không phải thời gian đọc và hiển thị.",
 }
 RATIOS = {"room_utilization_normal", "room_utilization_lab", "lab_peak_utilization", "seat_fill_rate"}
+PENALTY_NOTES_B = {
+    "B-S1": "Tổng chỗ trống của các buổi học.",
+    "B-S2": "Số buổi vào ca giảng viên muốn tránh.",
+    "B-S3": "Số buổi vượt một buổi mỗi lớp trong ngày.",
+    "B-S4": "Tổng số phòng máy dùng vượt mức dự phòng theo ca.",
+}
 
 
 def datasets_b(data_dir):
@@ -75,14 +84,15 @@ def canonical_sessions(instance, timetable):
     return sorted(rows, key=lambda s: (s["weekday"], s["period"], s["room_id"], s["class_id"]))
 
 
-def weekly_rows(sessions, slots):
+def weekly_rows(sessions, slots, slot_filter=None):
+    days = [slot_filter[0]] if slot_filter else sorted({d for d, _ in slots})
     return [{"Thứ": f"Thứ {day}", **{
         f"Ca {period} ({hours})": "\n".join(
             f"{s['class_id']} | {s['room_id']} | {s['lecturer_id']}"
             for s in sessions if s["weekday"] == day and s["period"] == period
         ) or ("—" if (day, period) in slots else "Không có ca")
-        for period, hours in PERIODS.items()}}
-        for day in sorted({d for d, _ in slots})]
+        for period, hours in PERIODS.items() if not slot_filter or period == slot_filter[1]}}
+        for day in days]
 
 
 def export_excel_b(sessions, slots, kpi):
@@ -126,12 +136,14 @@ FILES_B = "week_slots.csv, rooms.csv, lecturers.csv, classes.csv (bắt buộc);
           "week_unavailability.csv, preferences.csv (tùy chọn)"
 
 
-def run_solver_b(folder, out_path):
-    """Chạy toàn bộ quy trình bài B (đọc, kiểm tra, giải CP-SAT, hậu xử lý, validator) và ghi timetable.json."""
+def run_solver_b(folder, out_path, config):
+    """Chạy quy trình bài B và ghi timetable.json."""
     from src.run import run
 
-    config = ROOT / "configs" / "problem_b.json"
-    return run(str(folder), str(config) if config.is_file() else None, str(out_path), problem="B")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "config.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        return run(str(folder), str(path), str(out_path), problem="B")
 
 
 def _save_uploads_b(files):
@@ -167,13 +179,13 @@ def _show_load_messages(messages):
                 show(f"{m.code}{where}: {m.message}")
 
 
-def _run_button(folder, dataset, saved):
+def _run_button(folder, dataset, saved, config):
     """Nút chạy solver; trả về True nếu vừa chạy xong."""
     if not st.button(f"Chạy xếp lịch B cho {dataset} (CP-SAT)", key="b_run_solver"):
         return False
     with st.spinner("Đang giải..."):
         try:
-            result = run_solver_b(folder, saved)
+            result = run_solver_b(folder, saved, config)
         except (OSError, ValueError) as exc:
             st.error(f"Không chạy được: {exc}")
             return False
@@ -186,6 +198,8 @@ def _run_button(folder, dataset, saved):
 
 
 def page_timetable_b(data_dir, output_dir):
+    config_path = ROOT / "configs" / "problem_b.json"
+    defaults = load_config(str(config_path) if config_path.is_file() else None, [])
     source = st.radio("Nguồn lịch B", SOURCES, key="b_source", horizontal=True)
     st.session_state.pop("b_active", None)
     if source == "Tải CSV lên":
@@ -218,8 +232,21 @@ def page_timetable_b(data_dir, output_dir):
             return
         st.caption("Lịch tối ưu tham chiếu của toy_b (Z = 355, model_spec B.12), không phải kết quả vừa chạy.")
     else:
-        if _run_button(folder, dataset, saved) and source == "Tải CSV lên":
+        config = {**defaults, "problem": "B", "strategy": "single"}
+        left, right = st.columns(2)
+        config["time_limit_sec"] = left.number_input("Giới hạn giải B (giây)", min_value=1.0,
+                                                     step=10.0, value=float(defaults["time_limit_sec"]),
+                                                     key="b_time_limit")
+        with right:
+            config["weights"] = objective_weights("B", defaults, PENALTY_NOTES_B)
+        if _run_button(folder, dataset, saved, config) and source == "Tải CSV lên":
             st.session_state["b_upload_ran"] = upload_key
+        comparison = comparison_controls(folder, config, defaults, problem="B", solver="cp-sat",
+                                         output_dir=output_dir / dataset / "objectives_b")
+        if comparison:
+            st.session_state["objective_pair_B"] = comparison
+            st.session_state["open_objectives_B"] = True
+            st.rerun()
         # Với dữ liệu tải lên, chỉ hiện kết quả đã chạy cho đúng bộ file đang tải, không lấy kết quả của bộ trước
         fresh = source != "Tải CSV lên" or st.session_state.get("b_upload_ran") == upload_key
         if not saved.is_file() or not fresh:
@@ -235,10 +262,18 @@ def page_timetable_b(data_dir, output_dir):
         if timetable.get("status") not in ("OPTIMAL", "FEASIBLE"):
             st.warning("Chưa có lời giải B hợp lệ để hiển thị.")
             return
-        loaded = load_instance_b(str(folder))
+        loaded = read_problem_b(str(folder), {**defaults, **timetable["meta"].get("config", {})}, [])
         if not loaded.ok:
             raise ValueError("Dữ liệu B không hợp lệ: " + "; ".join(m.message for m in loaded.messages if m.level == "error"))
+        incidents = (timetable.get("reschedule") or {}).get("incidents", [])
+        if incidents:
+            from src.reschedule_b import apply_incidents_b
+
+            apply_incidents_b(loaded.instance, incidents, loaded.messages)
+            if any(message.level == "error" for message in loaded.messages):
+                raise ValueError("Không áp dụng được dữ liệu sự cố trong lịch B.")
         violations = validate_b(loaded.instance, timetable)
+        selected_slot = show_heatmap(loaded.instance, {**timetable, "violations": violations}, problem="B")
         if violations:
             st.error("Lịch vi phạm ràng buộc cứng; không dùng lịch này.")
             st.dataframe(violations, hide_index=True)
@@ -257,9 +292,10 @@ def page_timetable_b(data_dir, output_dir):
                for i, (label, key, values) in enumerate(zip(["Phòng B", "Giảng viên B", "Nhóm B"], ["b_room", "b_lecturer", "b_group"], options))]
     visible = [s for s in sessions if (filters[0] == "Tất cả" or s["room_id"] == filters[0])
                and (filters[1] == "Tất cả" or s["lecturer_id"] == filters[1])
-               and (filters[2] == "Tất cả" or filters[2] in s["groups"])]
+               and (filters[2] == "Tất cả" or filters[2] in s["groups"])
+               and (selected_slot is None or (s["weekday"], s["period"]) == selected_slot)]
     st.metric("Buổi học đang hiển thị", len(visible))
-    st.dataframe(weekly_rows(visible, loaded.instance.slots), hide_index=True, width="stretch")
+    st.dataframe(weekly_rows(visible, loaded.instance.slots, selected_slot), hide_index=True, width="stretch")
     st.dataframe([{**s, "groups": ", ".join(s["groups"])} for s in visible], hide_index=True, width="stretch")
     st.caption("KPI tính trên toàn lịch; bộ lọc chỉ áp dụng lưới, danh sách và các buổi xuất Excel.")
     st.dataframe([{"KPI": k, "Giá trị": "Không áp dụng" if v is None else f"{v:.2%}" if k in RATIOS else str(v),
@@ -267,6 +303,23 @@ def page_timetable_b(data_dir, output_dir):
     st.download_button("Xuất Excel lịch B", export_excel_b(visible, loaded.instance.slots, kpi),
                        file_name="timetable.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="b_excel")
     st.caption("Phân tích hàng đợi và dự phòng phòng máy của lịch này: xem tab \"2. Phân tích phòng máy\".")
+
+
+def page_objective_comparison_b():
+    comparison = st.session_state.get("objective_pair_B")
+    if comparison is None:
+        st.info("Chọn hai mục tiêu và chạy so sánh trong tab Xếp và xem lịch học tuần.")
+        return
+    show_objective_comparison(comparison, problem="B", kpi_notes=KPI_NOTES_B,
+                              ratios=RATIOS, penalty_notes=PENALTY_NOTES_B)
+    _, (old, new) = comparison
+    if all(r["status"] in ("OPTIMAL", "FEASIBLE") and not r["violations"] for r in (old, new)):
+        st.subheader("Các buổi học thay đổi")
+        changes = compare_timetables(old, new)
+        if changes:
+            st.dataframe(changes, hide_index=True, width="stretch")
+        else:
+            st.info("Không có buổi học nào thay đổi giữa hai lịch.")
 
 
 def page_analysis_b(data_dir):
