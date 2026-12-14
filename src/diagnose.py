@@ -27,7 +27,8 @@ def _feasible(instance: Instance, config: dict, relax, seconds: float) -> str:
     """Trả về "yes", "no" hoặc "unknown" (hết giờ mà chưa kết luận)."""
     from src.exam_solver import solve
     cfg = dict(config, strategy="single", time_limit_sec=seconds)
-    result = solve(instance, cfg, relax=frozenset(relax), optimize=False)
+    # Bỏ ràng buộc bổ sung: phần này chỉ chẩn đoán dữ liệu và ràng buộc chung (ràng buộc bổ sung: src/custom_diagnose.py)
+    result = solve(instance, cfg, relax=frozenset(relax), optimize=False, custom_ids=frozenset())
     if result.status in ("OPTIMAL", "FEASIBLE"):
         return "yes"
     return "no" if result.status == "INFEASIBLE" else "unknown"
@@ -41,6 +42,14 @@ def diagnose(instance: Instance, config: dict, time_limit: float | None = None) 
     seconds = time_limit if time_limit is not None else min(DEFAULT_TIME_LIMIT, float(config["time_limit_sec"]))
     started = time.monotonic()
     messages: list[Message] = []
+    # Có ràng buộc bổ sung cứng: trước hết tìm tập ràng buộc bổ sung gây xung đột (X01–X03).
+    from src.custom_diagnose import diagnose_custom
+    from src.exam_solver import solve as solve_full
+    custom_messages, found = diagnose_custom(instance, config, solve_full, "A", seconds)
+    messages += custom_messages
+    if found:
+        messages.append(Message("N05", "info", f"Chẩn đoán xong trong {time.monotonic() - started:.1f} giây."))
+        return messages
     causes = []
     for group, label, hint in GROUPS:
         verdict = _feasible(instance, config, {group}, seconds)

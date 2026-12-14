@@ -173,7 +173,24 @@ def validate(instance: Instance, schedule: dict, config: dict) -> list[dict]:
     for (g, date, k), places in at_time.items():
         if len(places) > 1:
             add("A-H8", f"Giám thị {g} coi nhiều phòng ở ca {k} ngày {date}: {', '.join(places)}", lecturer_id=g)
+    out += custom_violations_a(instance, schedule)
     return out
+
+
+def custom_checks_a(instance: Instance, schedule: dict) -> dict:
+    """Kết quả kiểm tra từng ràng buộc bổ sung (src/custom_constraints.py) trên lịch trong schedule.json."""
+    from src.custom_constraints import active, evaluate, placements_from_schedule_a
+    placements, duties = placements_from_schedule_a(schedule)
+    return evaluate(active(instance), placements, duties, "A", instance.slots)
+
+
+def custom_violations_a(instance: Instance, schedule: dict) -> list[dict]:
+    """Vi phạm ràng buộc bổ sung cứng, mã là "id (mẫu)", ví dụ "c1 (U01)"."""
+    from src.custom_constraints import active, violations
+    custom = active(instance)
+    if not custom:
+        return []
+    return violations(custom, custom_checks_a(instance, schedule), "A")
 
 
 def validate_raw_proctoring(instance: Instance, solution: Solution) -> list[dict]:

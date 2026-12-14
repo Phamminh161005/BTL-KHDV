@@ -27,6 +27,18 @@ SOLVERS = {
 DEFAULT_CONFIG_PATH = "configs/default.json"
 
 
+def unsupported_custom_messages(instance, solver: str) -> list:
+    """C10: PuLP và phương án tham lam chưa hỗ trợ ràng buộc bổ sung (chỉ CP-SAT hỗ trợ)."""
+    from src.custom_constraints import active
+    from src.instance import Message
+    custom = active(instance)
+    if not custom:
+        return []
+    return [Message("C10", "warning", f"Bộ giải {solver} chưa hỗ trợ ràng buộc bổ sung: {len(custom)} ràng buộc đang "
+                                      "bật chỉ được kiểm tra sau khi xếp, không được dùng khi xếp lịch; điểm phạt "
+                                      "ràng buộc mềm không tính vào giá trị mục tiêu. Dùng CP-SAT để áp dụng.")]
+
+
 def run(data_dir: str, config_path: str | None, out_path: str | None, solver: str = "cp-sat",
         diagnose: bool = True, problem: str | None = None) -> dict:
     """diagnose: khi solver trả về INFEASIBLE, chạy chẩn đoán nguyên nhân (bài A: src/diagnose.py, bài B:
@@ -61,6 +73,8 @@ def run(data_dir: str, config_path: str | None, out_path: str | None, solver: st
     if loaded.ok:
         solve = importlib.import_module(SOLVERS[solver]).solve
         result = solve(loaded.instance, loaded.config)
+        if solver != "cp-sat":
+            result.messages += unsupported_custom_messages(loaded.instance, solver)
         if diagnose and result.status == "INFEASIBLE":
             from src.diagnose import diagnose as run_diagnosis
             result.messages += run_diagnosis(loaded.instance, loaded.config)

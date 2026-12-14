@@ -15,6 +15,8 @@ import math
 from ortools import __version__
 from ortools.sat.python import cp_model
 
+from src.custom_constraints import (ModelView, active as active_custom, apply_constraints, evaluate_solution_b,
+                                    soft_cost, soft_counts)
 from src.instance import Message, SolveResult
 from src.instance_b import InstanceB, Session, SolutionB
 from src.validator_b import compute_penalties_b
@@ -40,8 +42,12 @@ class _Deadline(Exception):
 
 def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
           optimize: bool = True, base: SolutionB | None = None, change_weights: dict | None = None,
-          frozen=frozenset(), hint: SolutionB | None = None, _deadline: float | None = None) -> SolveResult:
+          frozen=frozenset(), hint: SolutionB | None = None, custom_ids: frozenset | None = None,
+          assume: bool = False, _deadline: float | None = None) -> SolveResult:
     """Trả SolveResult chứa SolutionB; optimize=False chỉ tìm nghiệm khả thi.
+
+    Ràng buộc bổ sung đang bật (instance.custom) luôn được thêm. custom_ids, assume chỉ dùng khi chẩn đoán
+    (src/custom_diagnose.py): giới hạn các ràng buộc bổ sung cứng được giữ, gắn biến giả định và trả result.core.
 
     relax là tập con RELAX_GROUPS. B-H5 bao gồm xung đột và ca bận GV.
     Luôn giữ mỗi lớp tối đa một buổi/ca để lịch chẩn đoán có nghĩa.
@@ -168,9 +174,23 @@ def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
             chosen = {(s.class_id, s.room_id, s.slot) for s in hint.sessions}
             for key, var in y.items():
                 model.add_hint(var, key in chosen)
+        # Ràng buộc bổ sung (src/custom_constraints.py): buổi của lớp ở ca t = tổng y theo phòng.
+        custom = active_custom(instance)
+        applied = None
+        if custom:
+            tick()
+            view = ModelView("B", list(instance.slots),
+                             starts={key: sum(v) for key, v in by_class_slot.items()},
+                             cover={key: (key[1],) for key in by_class_slot},
+                             rooms={(k, r, t): var for (k, r, t), var in y.items()},
+                             duties={key: sum(v) for key, v in by_lecturer_slot.items()})
+            applied = apply_constraints(model, custom, view, soft=optimize, assume=assume, include=custom_ids)
+            if applied.literals:
+                model.add_assumptions(list(applied.literals.values()))
         if optimize:
             model.minimize(sum(weights[key] * sum(terms) for key, terms in
-                               zip(DEFAULT_WEIGHTS, [waste, avoid, extra, over])) + change)
+                               zip(DEFAULT_WEIGHTS, [waste, avoid, extra, over])) + change
+                           + (applied.objective(custom) if applied is not None else 0))
         tick()
         solver = cp_model.CpSolver()
         # Chừa một ít thời gian cho gọi API và trích xuất; model build đã trừ.
@@ -194,6 +214,10 @@ def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
                                        for s in result.solution.sessions]}
             result.penalties = compute_penalties_b(instance, timetable, rho)
             result.objective = sum(weights[k] * p for k, p in result.penalties.items())
+            if custom:
+                checks = evaluate_solution_b(instance, result.solution)
+                result.custom_penalties = soft_counts(custom, checks)
+                result.objective += soft_cost(custom, checks)
             if base is not None:
                 result.change_penalties = change_counts(base, result.solution)
             # Khi xếp lại, cận của CP-SAT là cận của Z + chi phí thay đổi, không phải của Z: không báo
@@ -201,6 +225,9 @@ def solve(instance: InstanceB, config: dict, *, relax=frozenset(),
                 result.best_bound = solver.best_objective_bound
         elif optimize and base is None and status == cp_model.UNKNOWN:
             result.best_bound = solver.best_objective_bound
+        elif status == cp_model.INFEASIBLE and applied is not None and applied.literals:
+            index = {lit.index: cid for cid, lit in applied.literals.items()}
+            result.core = [index[i] for i in solver.sufficient_assumptions_for_infeasibility() if i in index]
     except _Deadline:
         result.messages.append(Message("S03", "warning", "Hết ngân sách thời gian trong khi dựng mô hình B"))
     result.solve_time_sec = time.monotonic() - started

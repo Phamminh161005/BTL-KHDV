@@ -14,6 +14,7 @@ Bài tập lớn môn Khoa học Dịch vụ. Hệ thống dùng mô hình quy h
 | [docs/scope.md](docs/scope.md)             | Phạm vi đề tài, giả định, ràng buộc, KPI            |
 | [docs/model_spec.md](docs/model_spec.md)   | Đặc tả mô hình toán (bài toán A và B)               |
 | [docs/data_schema.md](docs/data_schema.md) | Định dạng dữ liệu đầu vào, cấu hình và file kết quả |
+| [docs/custom_constraints.md](docs/custom_constraints.md) | Ràng buộc bổ sung U01–U10 (`constraints.json`), chẩn đoán X01–X03, nhập bằng câu tiếng Việt |
 | [CONTRIBUTING.md](CONTRIBUTING.md)         | Quy ước làm việc nhóm: nhánh, commit, Pull Request  |
 
 ## Cài đặt
@@ -141,6 +142,8 @@ thư mục tạm (biến môi trường `EXAM_APP_DATA_DIR`, `EXAM_APP_OUTPUT_DI
 
 | Nội dung | Ở đâu |
 | --- | --- |
+| Ràng buộc bổ sung do cán bộ khai báo theo danh mục mẫu U01–U10 (tệp tùy chọn `constraints.json` trong thư mục dữ liệu, cứng hoặc mềm), dùng cho cả bài A và B; khi vô nghiệm chỉ ra tập ràng buộc bổ sung gây xung đột (X01) và cho tắt/chuyển sang mềm ngay trên giao diện | `src/custom_constraints.py`, `src/custom_diagnose.py`, `app/constraints_ui.py`, docs/custom_constraints.md |
+| Nhập ràng buộc bằng câu tiếng Việt: một mô hình ngôn ngữ chuyển câu thành một mẫu U01–U10, cán bộ xem và xác nhận trước khi thêm; dùng Gemini (`NL_CONSTRAINTS_PROVIDER=gemini`, khóa trong `GEMINI_API_KEY`), không gửi dữ liệu sinh viên | `src/nl_constraints.py`, `src/nl_gemini.py`, `experiments/nl_eval.py`, docs/custom_constraints.md mục 8 |
 | Cận dưới tĩnh của điểm phạt P3–P6, ghép với cận CP-SAT để cận dưới không âm và gap của `medium`/`large` có nghĩa | `src/bounds.py`, model_spec A.6 |
 | `strategy: "auto"` (mặc định trong `configs/default.json`) chọn `single` hay `two_phase` theo số môn; `seeds` chạy nhiều seed và giữ lời giải tốt nhất | `src/exam_solver.py`, model_spec A.7, data_schema mục 6 |
 | Phân tích hàng đợi và tồn kho cho phòng máy, kèm bảng độ nhạy newsvendor theo xác suất hỏng và chi phí bỏ trống; có trong tab "B. Lịch học tuần → 2. Phân tích phòng máy" | `src/service_analysis.py` |
@@ -188,8 +191,13 @@ thư mục tạm (biến môi trường `EXAM_APP_DATA_DIR`, `EXAM_APP_OUTPUT_DI
 │   ├── baseline.py        Phương án đối chứng: xếp tham lam DSatur, không tối ưu
 │   ├── service_analysis.py  Hàng đợi (Erlang C/B) và tồn kho (newsvendor) cho phòng máy
 │   ├── diagnose.py        Chẩn đoán nguyên nhân khi vô nghiệm
+│   ├── custom_constraints.py  Ràng buộc bổ sung U01–U10: đọc, mô tả, gắn vào CP-SAT, kiểm tra trên lịch
+│   ├── custom_diagnose.py Chẩn đoán ràng buộc bổ sung gây vô nghiệm (X01–X03)
+│   ├── nl_constraints.py  Nhập ràng buộc bằng câu tiếng Việt qua mô hình ngôn ngữ
+│   ├── nl_gemini.py       Nhà cung cấp Gemini cho nl_constraints.py (REST, không cần SDK)
 │   └── diagnose_b.py      Chẩn đoán bài B khi vô nghiệm
-├── app/app.py             Giao diện Streamlit; tab bài B nằm ở app/timetable_b.py, app/experiments_b.py
+├── app/app.py             Giao diện Streamlit; tab bài B nằm ở app/timetable_b.py, app/experiments_b.py;
+│                          phần "Ràng buộc bổ sung" ở app/constraints_ui.py
 ├── tests/                 Kiểm thử (pytest); tests/reference/ chứa kết quả tham chiếu của toy và toy_b
 ├── experiments/           Script và kết quả thực nghiệm
 └── report/                Báo cáo

@@ -7,6 +7,7 @@ import datetime as dt
 
 from src.instance import PERIOD_TIMES
 from src.kpi_b import compute_kpi
+from src.schedule import add_custom_report
 from src.validator_b import validate_b
 
 
@@ -25,6 +26,8 @@ def build_timetable(instance, config, messages, result, dataset):
         "messages": [m.to_dict() for m in messages + (result.messages if result else [])],
     }
     if instance is None or result is None or result.solution is None:
+        if instance is not None:
+            add_custom_report(instance, table, "B")
         return table
     for s in sorted(result.solution.sessions, key=lambda s: (s.slot, s.room_id, s.class_id)):
         cls, room = instance.classes[s.class_id], instance.rooms[s.room_id]
@@ -39,4 +42,5 @@ def build_timetable(instance, config, messages, result, dataset):
             "lecturer_id": cls.lecturer_id, "groups": sorted(cls.groups)})
     table["violations"] = validate_b(instance, table)
     table["kpi"] = compute_kpi(instance, table, len(table["violations"]))
+    add_custom_report(instance, table, "B")
     return table

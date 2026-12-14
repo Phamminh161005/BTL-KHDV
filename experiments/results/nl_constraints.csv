@@ -1,0 +1,30 @@
+﻿id,problem,text,expected,status,template,mode,status_ok,template_ok,mode_ok,params_ok,valid,seconds,reason,proposal
+A01,A,Không xếp môn Toán rời rạc vào thứ 2 ngày 14/12,U01,ok,U01,hard,True,True,True,True,True,1.82,,"{""target"": {""type"": ""course"", ""ids"": [""MAT1099""]}, ""slots"": [{""date"": ""2026-12-14"", ""period"": null}]}"
+A02,A,Môn Cơ sở dữ liệu chỉ thi vào buổi sáng,U02,ok,U02,hard,True,True,True,True,True,3.64,,"{""target"": {""type"": ""course"", ""ids"": [""INT2211""]}, ""slots"": [{""period"": [1, 2]}]}"
+A03,A,Lập trình hướng đối tượng phải thi trước Toán rời rạc ít nhất 2 ngày,U04,ok,U04,hard,True,True,True,True,True,1.01,,"{""before"": ""INT2204"", ""after"": ""MAT1099"", ""min_days"": 2}"
+A04,A,Nên để Toán rời rạc thi sau Cơ sở dữ liệu,U04,ok,U04,soft,True,True,True,True,True,1.74,,"{""before"": ""INT2211"", ""after"": ""MAT1099"", ""min_days"": 0}"
+A05,A,Cố định môn Khoa học dịch vụ thi ca 2 ngày 16/12 ở phòng G2-101,U03,ok,U03,hard,True,True,True,True,True,1.28,,"{""target"": {""type"": ""course"", ""ids"": [""INT3505""]}, ""slots"": [{""date"": ""2026-12-16"", ""period"": 2}], ""rooms"": [""G2-101""]}"
+A06,A,Cơ sở dữ liệu và Phát triển ứng dụng Web dùng chung đề nên phải thi cùng ca,U05,ok,U05,hard,True,True,True,True,True,10.67,,"{""target"": {""type"": ""course"", ""ids"": [""INT2211"", ""INT3306""]}}"
+A07,A,Tránh để Lập trình hướng đối tượng và Toán rời rạc thi cùng một ngày,U06,ok,U06,soft,True,True,True,True,True,1.88,,"{""target"": {""type"": ""course"", ""ids"": [""INT2204"", ""MAT1099""]}}"
+A08,A,Mỗi giám thị coi tối đa 2 ca một ngày,U07,ok,U07,hard,True,True,True,True,True,19.87,,"{""target"": {""type"": ""lecturer"", ""ids"": ""*""}, ""max_per_day"": 2}"
+A09,A,Hạn chế để thầy Hoàng Văn Em phải coi thi quá 2 ngày trong đợt,U08,ok,U08,soft,True,True,True,True,True,2.92,,"{""target"": {""type"": ""lecturer"", ""ids"": [""GV05""]}, ""max_days"": 2}"
+A10,A,Các môn thi viết chỉ dùng phòng ở tòa G2,U09,ok,U09,hard,True,True,True,True,True,2.98,,"{""target"": {""type"": ""exam_type"", ""ids"": [""written""]}, ""buildings"": [""G2""]}"
+A11,A,"Cô Trần Thị Bình bận cả ngày 15/12, không phân coi thi",U01,ok,U01,hard,True,True,True,True,True,5.9,,"{""target"": {""type"": ""lecturer"", ""ids"": [""GV02""]}, ""slots"": [{""date"": ""2026-12-15"", ""period"": null}]}"
+A12,A,Thầy Lê Văn Cường muốn tránh coi thi ca 4,U01,ok,U01,soft,True,True,True,True,True,3.51,,"{""target"": {""type"": ""lecturer"", ""ids"": [""GV03""]}, ""slots"": [{""period"": 4}]}"
+A13,A,Phòng G2-LAB1 không dùng được buổi chiều ngày 17/12,U01,ok,U01,hard,True,True,True,True,True,2.41,,"{""target"": {""type"": ""room"", ""ids"": [""G2-LAB1""]}, ""slots"": [{""date"": ""2026-12-17"", ""period"": [3, 4]}]}"
+A14,A,Các môn thi máy không thi vào ca 1,U01,ok,U01,hard,True,True,True,True,True,21.1,,"{""target"": {""type"": ""exam_type"", ""ids"": [""computer""]}, ""slots"": [{""period"": [1]}]}"
+A15,A,Sinh viên khoa CNTT không thi quá 2 môn một ngày,unsupported/ambiguous,ambiguous,,,True,True,True,True,False,2.91,Khoa CNTT không có trong danh sách departments của ngữ cảnh dữ liệu,
+A16,A,Ưu tiên xếp phòng gần thang máy cho sinh viên khuyết tật,unsupported/ambiguous,unsupported,,,True,True,True,True,False,4.78,Không có thông tin về phòng gần thang máy hay sinh viên khuyết tật trong dữ liệu.,
+A17,A,Giảm số giám thị mỗi phòng xuống còn 1 người,unsupported,unsupported,,,True,True,True,True,False,5.83,Yêu cầu thay đổi số lượng giám thị cho mỗi phòng không thuộc các ràng buộc xếp lịch được hỗ trợ,
+A18,A,Môn Giải tích 2 không thi thứ 5,ambiguous/unsupported,ambiguous,,,True,True,True,True,False,2.12,Môn 'Giải tích 2' không tồn tại trong ngữ cảnh dữ liệu,
+A19,A,Khoa CNTT không thi chiều thứ 7,ambiguous/unsupported,ambiguous,,,True,True,True,True,False,3.04,Khoa CNTT không có trong danh sách departments của ngữ cảnh dữ liệu,
+B01,B,Nhóm K67-CN1 không học thứ 7,U01,ok,U01,hard,True,True,True,True,True,5.21,,"{""target"": {""type"": ""group"", ""ids"": [""K67-CN1""]}, ""slots"": [{""weekday"": 7}]}"
+B02,B,Thầy Đỗ Văn Giang chỉ dạy buổi sáng,U02,ok,U02,hard,True,True,True,True,True,1.19,,"{""target"": {""type"": ""lecturer"", ""ids"": [""GV07""]}, ""slots"": [{""weekday"": 2, ""period"": [1, 2]}, {""weekday"": 3, ""period"": [1, 2]}, {""weekday"": 4, ""period"": [1, 2]}, {""weekday"": 5, ""period"": [1, 2]}, {""weekday"": 6, ""period"": [1, 2]}, {""weekday"": 7, ""period"": [1, 2]}]}"
+B03,B,Các lớp thực hành chỉ học ở phòng G2-LAB1 hoặc G2-LAB2,U09,ok,U09,hard,True,True,True,True,True,8.68,,"{""target"": {""type"": ""class_type"", ""ids"": [""lab""]}, ""rooms"": [""G2-LAB1"", ""G2-LAB2""]}"
+B04,B,Hạn chế giờ trống giữa các buổi dạy trong ngày của giảng viên,U10,ok,U10,soft,True,True,True,True,True,5.04,,"{""target"": {""type"": ""lecturer"", ""ids"": ""*""}}"
+B05,B,Mỗi giảng viên dạy không quá 3 ca một ngày,U07,ok,U07,hard,True,True,True,True,True,6.4,,"{""target"": {""type"": ""lecturer"", ""ids"": ""*""}, ""max_per_day"": 3}"
+B06,B,Cô Trần Thị Bình muốn lên trường tối đa 3 ngày một tuần,U08,ok,U08,soft,True,True,True,True,True,6.14,,"{""target"": {""type"": ""lecturer"", ""ids"": [""GV02""]}, ""max_days"": 3}"
+B07,B,Lớp Toán rời rạc phải có một buổi vào thứ 2 ca 2 ở phòng G2-101,U03,ok,U03,hard,True,True,True,True,True,15.29,,"{""target"": {""type"": ""class"", ""ids"": [""MAT1099""]}, ""slots"": [{""weekday"": 2, ""period"": 2}], ""rooms"": [""G2-101""]}"
+B08,B,Lý thuyết Lập trình hướng đối tượng và Toán rời rạc không học cùng ngày,U06,ok,U06,hard,True,True,True,True,True,1.17,,"{""target"": {""type"": ""class"", ""ids"": [""INT2204-LT"", ""MAT1099""]}}"
+B09,B,Lớp ELT2035 học bù không xếp vào thứ 2 và thứ 3,U01,ok,U01,hard,True,True,True,True,True,1.27,,"{""target"": {""type"": ""class"", ""ids"": [""ELT2035""]}, ""slots"": [{""weekday"": 2, ""period"": null}, {""weekday"": 3, ""period"": null}]}"
+B10,B,Mỗi buổi thực hành cần thêm một trợ giảng,unsupported,unsupported,,,True,True,True,True,False,7.15,Yêu cầu thêm trợ giảng cho buổi thực hành không thuộc các ràng buộc xếp lịch được hỗ trợ,

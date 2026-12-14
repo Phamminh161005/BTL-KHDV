@@ -177,6 +177,7 @@ def _run_button(folder, dataset, saved):
         except (OSError, ValueError) as exc:
             st.error(f"Không chạy được: {exc}")
             return False
+    st.session_state["b_last_result"] = (str(folder), result)
     st.success(f"Đã giải: {result['status']}, mục tiêu {result['objective']}, {len(result['sessions'])} buổi, "
                f"{result['solve_time_sec']:.2f} giây. Kết quả lưu ở {saved}.")
     for m in result["messages"]:
@@ -218,6 +219,10 @@ def page_timetable_b(data_dir, output_dir):
             return
         st.caption("Lịch tối ưu tham chiếu của toy_b (Z = 355, model_spec B.12), không phải kết quả vừa chạy.")
     else:
+        # Ràng buộc bổ sung (CT1, CT4) của bộ dữ liệu, đặt trước nút chạy
+        from app.constraints_ui import constraints_section
+        last_folder, last_result = st.session_state.get("b_last_result", (None, None))
+        constraints_section(folder, "B", "cc_b", last_result=last_result if last_folder == str(folder) else None)
         if _run_button(folder, dataset, saved) and source == "Tải CSV lên":
             st.session_state["b_upload_ran"] = upload_key
         # Với dữ liệu tải lên, chỉ hiện kết quả đã chạy cho đúng bộ file đang tải, không lấy kết quả của bộ trước
@@ -235,7 +240,8 @@ def page_timetable_b(data_dir, output_dir):
         if timetable.get("status") not in ("OPTIMAL", "FEASIBLE"):
             st.warning("Chưa có lời giải B hợp lệ để hiển thị.")
             return
-        loaded = load_instance_b(str(folder))
+        # Ràng buộc bổ sung có thể đã đổi sau lần chạy: soát ràng buộc chung, kết quả ràng buộc bổ sung lấy từ file
+        loaded = load_instance_b(str(folder), with_constraints=False)
         if not loaded.ok:
             raise ValueError("Dữ liệu B không hợp lệ: " + "; ".join(m.message for m in loaded.messages if m.level == "error"))
         violations = validate_b(loaded.instance, timetable)
@@ -267,6 +273,8 @@ def page_timetable_b(data_dir, output_dir):
     st.download_button("Xuất Excel lịch B", export_excel_b(visible, loaded.instance.slots, kpi),
                        file_name="timetable.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="b_excel")
     st.caption("Phân tích hàng đợi và dự phòng phòng máy của lịch này: xem tab \"2. Phân tích phòng máy\".")
+    from app.constraints_ui import results_section
+    results_section(timetable)
 
 
 def page_analysis_b(data_dir):
@@ -275,7 +283,8 @@ def page_analysis_b(data_dir):
     if not active:
         st.info("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
         return
-    loaded = load_instance_b(str(Path(active.get("data_dir") or Path(data_dir) / active["dataset"])))
+    loaded = load_instance_b(str(Path(active.get("data_dir") or Path(data_dir) / active["dataset"])),
+                             with_constraints=False)
     if not loaded.ok:
         st.warning("Dữ liệu B không hợp lệ, không phân tích được.")
         return
@@ -351,7 +360,7 @@ def page_incident_b(data_dir, output_dir=None):
         st.caption("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
         return
     data_path = Path(active.get("data_dir") or data_dir / active["dataset"])
-    instance = load_instance_b(str(data_path)).instance
+    instance = load_instance_b(str(data_path), with_constraints=False).instance
     sessions = active["timetable"]["sessions"]
     # Ca cụ thể, hoặc (thứ, None) là cả ngày
     slot_options = list(instance.slots) + [(d, None) for d in instance.days]

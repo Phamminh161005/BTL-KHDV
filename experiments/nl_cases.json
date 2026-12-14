@@ -1,0 +1,595 @@
+{
+ "note": "Bộ câu đánh giá CT4 trên toy/toy_b. expect.status là 'ok' (kèm mẫu, cứng/mềm, tham số) hoặc danh sách trạng thái chấp nhận cho câu ngoài danh mục/mơ hồ.",
+ "cases": [
+  {
+   "id": "A01",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Không xếp môn Toán rời rạc vào thứ 2 ngày 14/12",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "course",
+      "ids": [
+       "MAT1099"
+      ]
+     },
+     "slots": [
+      {
+       "date": "2026-12-14",
+       "period": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A02",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Môn Cơ sở dữ liệu chỉ thi vào buổi sáng",
+   "expect": {
+    "status": "ok",
+    "template": "U02",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "course",
+      "ids": [
+       "INT2211"
+      ]
+     },
+     "slots": [
+      {
+       "period": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A03",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Lập trình hướng đối tượng phải thi trước Toán rời rạc ít nhất 2 ngày",
+   "expect": {
+    "status": "ok",
+    "template": "U04",
+    "mode": "hard",
+    "params": {
+     "before": "INT2204",
+     "after": "MAT1099",
+     "min_days": 2
+    }
+   }
+  },
+  {
+   "id": "A04",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Nên để Toán rời rạc thi sau Cơ sở dữ liệu",
+   "expect": {
+    "status": "ok",
+    "template": "U04",
+    "mode": "soft",
+    "params": {
+     "before": "INT2211",
+     "after": "MAT1099",
+     "min_days": 0
+    }
+   }
+  },
+  {
+   "id": "A05",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Cố định môn Khoa học dịch vụ thi ca 2 ngày 16/12 ở phòng G2-101",
+   "expect": {
+    "status": "ok",
+    "template": "U03",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "course",
+      "ids": [
+       "INT3505"
+      ]
+     },
+     "slots": [
+      {
+       "date": "2026-12-16",
+       "period": 2
+      }
+     ],
+     "rooms": [
+      "G2-101"
+     ]
+    }
+   }
+  },
+  {
+   "id": "A06",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Cơ sở dữ liệu và Phát triển ứng dụng Web dùng chung đề nên phải thi cùng ca",
+   "expect": {
+    "status": "ok",
+    "template": "U05",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "course",
+      "ids": [
+       "INT2211",
+       "INT3306"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "A07",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Tránh để Lập trình hướng đối tượng và Toán rời rạc thi cùng một ngày",
+   "expect": {
+    "status": "ok",
+    "template": "U06",
+    "mode": "soft",
+    "params": {
+     "target": {
+      "type": "course",
+      "ids": [
+       "INT2204",
+       "MAT1099"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "A08",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Mỗi giám thị coi tối đa 2 ca một ngày",
+   "expect": {
+    "status": "ok",
+    "template": "U07",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": "*"
+     },
+     "max_per_day": 2
+    }
+   }
+  },
+  {
+   "id": "A09",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Hạn chế để thầy Hoàng Văn Em phải coi thi quá 2 ngày trong đợt",
+   "expect": {
+    "status": "ok",
+    "template": "U08",
+    "mode": "soft",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": [
+       "GV05"
+      ]
+     },
+     "max_days": 2
+    }
+   }
+  },
+  {
+   "id": "A10",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Các môn thi viết chỉ dùng phòng ở tòa G2",
+   "expect": {
+    "status": "ok",
+    "template": "U09",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "exam_type",
+      "ids": [
+       "written"
+      ]
+     },
+     "buildings": [
+      "G2"
+     ]
+    }
+   }
+  },
+  {
+   "id": "A11",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Cô Trần Thị Bình bận cả ngày 15/12, không phân coi thi",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": [
+       "GV02"
+      ]
+     },
+     "slots": [
+      {
+       "date": "2026-12-15",
+       "period": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A12",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Thầy Lê Văn Cường muốn tránh coi thi ca 4",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "soft",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": [
+       "GV03"
+      ]
+     },
+     "slots": [
+      {
+       "period": 4
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A13",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Phòng G2-LAB1 không dùng được buổi chiều ngày 17/12",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "room",
+      "ids": [
+       "G2-LAB1"
+      ]
+     },
+     "slots": [
+      {
+       "date": "2026-12-17",
+       "period": [
+        3,
+        4
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A14",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Các môn thi máy không thi vào ca 1",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "exam_type",
+      "ids": [
+       "computer"
+      ]
+     },
+     "slots": [
+      {
+       "period": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "A15",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Sinh viên khoa CNTT không thi quá 2 môn một ngày",
+   "expect": {
+    "status": [
+     "unsupported",
+     "ambiguous"
+    ]
+   }
+  },
+  {
+   "id": "A16",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Ưu tiên xếp phòng gần thang máy cho sinh viên khuyết tật",
+   "expect": {
+    "status": [
+     "unsupported",
+     "ambiguous"
+    ]
+   }
+  },
+  {
+   "id": "A17",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Giảm số giám thị mỗi phòng xuống còn 1 người",
+   "expect": {
+    "status": [
+     "unsupported"
+    ]
+   }
+  },
+  {
+   "id": "A18",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Môn Giải tích 2 không thi thứ 5",
+   "expect": {
+    "status": [
+     "ambiguous",
+     "unsupported"
+    ]
+   }
+  },
+  {
+   "id": "A19",
+   "problem": "A",
+   "dataset": "toy",
+   "text": "Khoa CNTT không thi chiều thứ 7",
+   "expect": {
+    "status": [
+     "ambiguous",
+     "unsupported"
+    ]
+   }
+  },
+  {
+   "id": "B01",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Nhóm K67-CN1 không học thứ 7",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "group",
+      "ids": [
+       "K67-CN1"
+      ]
+     },
+     "slots": [
+      {
+       "weekday": 7,
+       "period": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "B02",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Thầy Đỗ Văn Giang chỉ dạy buổi sáng",
+   "expect": {
+    "status": "ok",
+    "template": "U02",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": [
+       "GV07"
+      ]
+     },
+     "slots": [
+      {
+       "period": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "B03",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Các lớp thực hành chỉ học ở phòng G2-LAB1 hoặc G2-LAB2",
+   "expect": {
+    "status": "ok",
+    "template": "U09",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "class_type",
+      "ids": [
+       "lab"
+      ]
+     },
+     "rooms": [
+      "G2-LAB1",
+      "G2-LAB2"
+     ]
+    }
+   }
+  },
+  {
+   "id": "B04",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Hạn chế giờ trống giữa các buổi dạy trong ngày của giảng viên",
+   "expect": {
+    "status": "ok",
+    "template": "U10",
+    "mode": "soft",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": "*"
+     }
+    }
+   }
+  },
+  {
+   "id": "B05",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Mỗi giảng viên dạy không quá 3 ca một ngày",
+   "expect": {
+    "status": "ok",
+    "template": "U07",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": "*"
+     },
+     "max_per_day": 3
+    }
+   }
+  },
+  {
+   "id": "B06",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Cô Trần Thị Bình muốn lên trường tối đa 3 ngày một tuần",
+   "expect": {
+    "status": "ok",
+    "template": "U08",
+    "mode": "soft",
+    "params": {
+     "target": {
+      "type": "lecturer",
+      "ids": [
+       "GV02"
+      ]
+     },
+     "max_days": 3
+    }
+   }
+  },
+  {
+   "id": "B07",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Lớp Toán rời rạc phải có một buổi vào thứ 2 ca 2 ở phòng G2-101",
+   "expect": {
+    "status": "ok",
+    "template": "U03",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "class",
+      "ids": [
+       "MAT1099"
+      ]
+     },
+     "slots": [
+      {
+       "weekday": 2,
+       "period": 2
+      }
+     ],
+     "rooms": [
+      "G2-101"
+     ]
+    }
+   }
+  },
+  {
+   "id": "B08",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Lý thuyết Lập trình hướng đối tượng và Toán rời rạc không học cùng ngày",
+   "expect": {
+    "status": "ok",
+    "template": "U06",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "class",
+      "ids": [
+       "INT2204-LT",
+       "MAT1099"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "B09",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Lớp ELT2035 học bù không xếp vào thứ 2 và thứ 3",
+   "expect": {
+    "status": "ok",
+    "template": "U01",
+    "mode": "hard",
+    "params": {
+     "target": {
+      "type": "class",
+      "ids": [
+       "ELT2035"
+      ]
+     },
+     "slots": [
+      {
+       "weekday": 2,
+       "period": null
+      },
+      {
+       "weekday": 3,
+       "period": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "B10",
+   "problem": "B",
+   "dataset": "toy_b",
+   "text": "Mỗi buổi thực hành cần thêm một trợ giảng",
+   "expect": {
+    "status": [
+     "unsupported"
+    ]
+   }
+  }
+ ]
+}

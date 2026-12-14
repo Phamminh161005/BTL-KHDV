@@ -28,7 +28,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SCHEMA = {
     "slots.csv": (["date", "period"], []),
     "rooms.csv": (["room_id", "room_type"], ["room_name", "building", "seats", "num_computers", "exam_capacity"]),
-    "courses.csv": (["course_id", "exam_type", "duration_min"], ["course_name", "max_sittings"]),
+    "courses.csv": (["course_id", "exam_type", "duration_min"], ["course_name", "max_sittings", "department"]),
     "enrollments.csv": (["student_id", "course_id"], []),
     "lecturers.csv": (["lecturer_id"], ["lecturer_name", "is_proctor"]),
     "teaching.csv": (["lecturer_id", "course_id"], []),
@@ -150,16 +150,17 @@ class _Reader:
         return period
 
 
-def load_instance(folder: str, config_path: Optional[str] = None) -> LoadResult:
+def load_instance(folder: str, config_path: Optional[str] = None, with_constraints: bool = True) -> LoadResult:
     """Đọc toàn bộ bộ dữ liệu. Không dừng ở lỗi đầu tiên mà gom hết thông báo (data_schema mục 5).
 
-    Nếu cấu hình có "problem": "B" thì đọc theo bài toán B (src/data_loader_b.py, data_schema mục 9)."""
+    Nếu cấu hình có "problem": "B" thì đọc theo bài toán B (src/data_loader_b.py, data_schema mục 9).
+    with_constraints=False: không đọc constraints.json (giao diện dùng để sửa một tệp ràng buộc đang lỗi)."""
     messages: list[Message] = []
     rd = _Reader(messages)
     config = load_config(config_path, messages)
     if config["problem"] == "B":
         from src.data_loader_b import read_problem_b
-        return read_problem_b(folder, config, messages)
+        return read_problem_b(folder, config, messages, with_constraints=with_constraints)
     name = os.path.basename(os.path.normpath(folder))
 
     data: dict[str, Optional[list[Row]]] = {}
@@ -203,6 +204,12 @@ def load_instance(folder: str, config_path: Optional[str] = None) -> LoadResult:
         return LoadResult(None, config, messages)
 
     instance = _precheck(rd, name, slots, rooms, courses, lecturers, config)
+    if instance is not None and with_constraints:
+        from src.custom_constraints import load_constraints
+        custom = load_constraints(folder, instance, "A", messages)
+        if custom is None:
+            return LoadResult(None, config, messages)
+        instance.custom = custom
     return LoadResult(instance, config, messages)
 
 
@@ -291,7 +298,7 @@ def _read_courses(rd: _Reader, rows: list[Row], config: dict) -> dict[str, Cours
         if exam_type == "written" and max_sittings >= 2:
             rd.add("P7", "info", f"Môn thi viết {course_id} được phép chia tối đa {max_sittings} lượt", fname, line)
         courses[course_id] = Course(course_id, exam_type, duration, max_sittings, row.get("course_name", ""),
-                                    source_line=line)
+                                    source_line=line, department=row.get("department", "").strip())
     return courses
 
 

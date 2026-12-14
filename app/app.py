@@ -437,6 +437,11 @@ def page_input():
     if solver == "pulp":
         cfg = dict(cfg, strategy="single", seeds=None, warm_start=None)
 
+    # Bước 4c: Ràng buộc bổ sung (CT1, CT4), lưu vào constraints.json của bộ dữ liệu
+    from app.constraints_ui import constraints_section
+    last = st.session_state.get("schedule_result") if st.session_state.get("run_data_dir") == data_dir else None
+    constraints_section(data_dir, "A", "cc_a", config_path=config_path, last_result=last, solver=solver)
+
     # Bước 5: Nút xếp lịch
     # Bật forbid_own_course mà thiếu teaching.csv thì bộ đọc dữ liệu sẽ báo lỗi D11 khi chạy: chặn ngay từ đây.
     missing_teaching = cfg["forbid_own_course"] and not os.path.exists(os.path.join(data_dir, "teaching.csv"))
@@ -578,6 +583,8 @@ def show_schedule(schedule):
             st.dataframe(matches, hide_index=True, width="stretch")
         st.caption("File kết quả chỉ có mã giảng viên được phân công, không có tên hoặc danh sách giảng viên không được phân công.")
     st.download_button("Xuất Excel", data=export_excel(sittings), file_name="lich_thi.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    from app.constraints_ui import results_section
+    results_section(schedule)
 
 
 def page_view():
@@ -846,7 +853,7 @@ def page_incident():
     # Thu thập danh sách phòng, giảng viên, ngày từ bộ dữ liệu và lịch gốc
     from src.data_loader import load_instance
     config_path = str(CONFIGS_DIR / "default.json") if (CONFIGS_DIR / "default.json").exists() else None
-    load_res = load_instance(data_dir, config_path)
+    load_res = load_instance(data_dir, config_path, with_constraints=False)
     if load_res.instance:
         all_rooms = sorted(load_res.instance.rooms.keys())
         all_proctors = sorted(load_res.instance.proctors.keys())
