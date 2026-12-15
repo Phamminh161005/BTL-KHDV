@@ -694,7 +694,7 @@ Tình huống hai pha bài A giảm chênh lệch tải từ 1 ca xuống 0 khi 
 ## Đánh giá nhập ràng buộc bằng câu tiếng Việt (CT4)
 
 `experiments/nl_cases.json` có 29 câu trên `toy` và `toy_b` (19 câu bài A, 10 câu bài B), mỗi câu kèm đáp án: mẫu
-U01–U10, cứng/mềm và tham số chính, hoặc trạng thái chấp nhận được (`unsupported`, `ambiguous`) cho 7 câu nằm ngoài
+U01–U10, cứng/mềm và tham số chính, hoặc trạng thái chấp nhận được (`unsupported`, `ambiguous`) cho 6 câu nằm ngoài
 danh mục hoặc mơ hồ. Đáp án đã được kiểm tra bằng bộ kiểm tra CT1 (`tests/test_nl_constraints.py`).
 
 Đặt biến môi trường cho Gemini (docs/custom_constraints.md mục 8.2) rồi chạy
