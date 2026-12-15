@@ -353,6 +353,15 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
         now = time.monotonic()
         init = exam_solver._solve_two_phase(instance, dict(config, strategy="two_phase", time_limit_sec=seconds),
                                             started_at=now, deadline=min(deadline, now + seconds))
+        remaining = deadline - time.monotonic()
+        if init.status == "UNKNOWN" and init.solution is None and remaining > 0:
+            # Chưa có lịch để tìm lân cận. Dùng phần còn lại cho mô hình đầy đủ.
+            init = exam_solver.solve(instance, dict(config, strategy="single", time_limit_sec=remaining),
+                                     _deadline=deadline)
+            init.messages.insert(0, Message("S11", "info",
+                "LNS chưa có lịch khởi tạo sau hai pha, đã thử mô hình đầy đủ trong thời gian còn lại."))
+            init.solve_time_sec = time.monotonic() - started_at
+            return init
         if init.solution is None:
             init.messages.insert(0, Message("S11", "warning", "LNS: không có lời giải xuất phát "
                                                               f"(tham lam thất bại, two_phase {init.status})"))

@@ -52,6 +52,58 @@ def test_no_file_keeps_old_behaviour(tmp_path):
     assert not [m for m in loaded.messages if m.code.startswith("C")]
 
 
+@pytest.mark.parametrize("problem", ["A", "B"])
+def test_recheck_snapshot_ignores_changed_file_and_recomputes_penalties(tmp_path, problem):
+    from copy import deepcopy
+    from src.saved_constraints import recheck
+    loaded = make(tmp_path, None, problem)
+    exam = problem == "A"
+    table = deepcopy(REF_A if exam else REF_B)
+    first = table["sittings" if exam else "sessions"][0]
+    key = "date" if exam else "weekday"
+    kind = "course" if exam else "class"
+    params = {"target": {"type": kind, "ids": [first[kind + "_id"]]},
+              "slots": [{key: first[key]}]}
+    table["meta"]["constraints"] = [c("old", "U01", params, "soft", 7)]
+    table["custom_constraints"] = [{"id": "fake"}]
+    assert not recheck(loaded.instance, table, problem)
+    row = table["custom_constraints"][0]
+    assert row["id"] == "old" and row["penalty"] == 7 * row["violations"] > 0
+    table["meta"]["constraints"] = [c("old", "U01", params)]
+    assert any("old" in v["code"] for v in recheck(loaded.instance, table, problem))
+    assert loaded.instance.custom == []
+
+
+def test_early_conflict_and_disabled_rule(tmp_path):
+    fixed = c("fix", "U03", {"target": course("INT2204"), "slots": [{"date": "2026-12-16", "period": 2}]})
+    ban = c("ban", "U01", {"target": course("INT2204"), "slots": [{"date": "2026-12-16"}]})
+    loaded = make(tmp_path, [fixed, ban])
+    assert loaded.ok and any(m.code == "C08" and "fix" in m.message and "ban" in m.message for m in loaded.messages)
+    disabled = make(tmp_path, [fixed, dict(ban, enabled=False)], name="off")
+    assert disabled.ok and "C08" not in codes(disabled.messages)
+
+
+def test_precheck_shared_students_second_period(tmp_path):
+    slot = {"date": "2026-12-16", "period": 1}
+    rules = [c("first", "U03", {"target": course("MAT1099"), "slots": [slot]}),
+             c("second", "U03", {"target": course("INT2204"), "slots": [dict(slot, period=2)]})]
+    loaded = make(tmp_path, rules)
+    assert loaded.ok and any(m.code == "C08" and "second" in m.message and "first" in m.message
+                             for m in loaded.messages)
+
+
+def test_precheck_b_class_and_lecturer(tmp_path):
+    slot = {"weekday": 2, "period": 2}
+    lecturer = REF_B["sessions"][0]["lecturer_id"]
+    cls = REF_B["sessions"][0]["class_id"]
+    slot.update({key: REF_B["sessions"][0][key] for key in slot})
+    rules = [c("class", "U03", {"target": {"type": "class", "ids": [cls]}, "slots": [slot]}),
+             c("teacher", "U01", {"target": {"type": "lecturer", "ids": [lecturer]}, "slots": [slot]})]
+    loaded = make(tmp_path, rules, "B")
+    assert loaded.ok and any(m.code == "C08" and "teacher" in m.message and "class" in m.message
+                             for m in loaded.messages)
+
+
 def test_bad_json_is_c01(tmp_path):
     loaded = make(tmp_path, "{ không phải json")
     assert not loaded.ok and "C01" in codes(loaded.messages, "error")
@@ -463,7 +515,10 @@ def test_diagnosis_timeout_and_partial_result(tmp_path):
 
     def solve(instance, cfg, optimize=False, custom_ids=None, assume=False):
         return SimpleNamespace(status="INFEASIBLE" if assume else next(verdicts), core=None)
-    messages, found = diagnose_custom(loaded.instance, loaded.config, solve, "A", 1, budget=-1)
+    messages, found = diagnose_custom(loaded.instance, loaded.config, solve, "A", 1, budget=0)
+    assert not found and [m.code for m in messages] == ["X03"]
+    verdicts = iter(["INFEASIBLE", "OPTIMAL", "UNKNOWN", "UNKNOWN"])
+    messages, found = diagnose_custom(loaded.instance, loaded.config, solve, "A", 1)
     assert found and [m.code for m in messages] == ["X01", "X03"]
     assert messages[0].refs == {"constraint_ids": ["h", "h7"], "partial": True}
 

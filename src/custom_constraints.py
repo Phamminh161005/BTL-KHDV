@@ -303,7 +303,7 @@ def load_constraints(folder: str, instance, problem: str, messages: list[Message
     try:
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
-    except (OSError, UnicodeError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, RecursionError) as e:
         messages.append(Message("C01", "error", f"Không đọc được tệp ràng buộc bổ sung: {e}", FILE_NAME))
         return None
     return parse_constraints(data, instance, problem, messages)
@@ -317,7 +317,7 @@ def read_document(folder: str) -> dict:
     try:
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         return empty_document()
     if isinstance(data, list):
         data = {"version": VERSION, "constraints": data}
@@ -344,7 +344,7 @@ def parse_constraints(data: Any, instance, problem: str, messages: list[Message]
         err.add("C01", "error", None, "Tệp phải là đối tượng JSON có danh sách 'constraints'")
         return None
     version = data.get("version", VERSION)
-    if version != VERSION:
+    if type(version) is not int or version != VERSION:
         err.add("C01", "error", None, f"Phiên bản tệp không hỗ trợ: {version!r} (chỉ hỗ trợ {VERSION})")
         return None
     result: list[CustomConstraint] = []
@@ -354,7 +354,7 @@ def parse_constraints(data: Any, instance, problem: str, messages: list[Message]
         if parsed is not None:
             result.append(parsed)
     if not err.failed:
-        _cross_check(result, problem, err)
+        _cross_check(result, instance, problem, err)
     if err.failed:
         return None
     on = [c for c in result if c.enabled]
@@ -414,8 +414,8 @@ def _parse_one(raw, n, instance, problem, err: _Errors, seen: set) -> Optional[C
     if mode == "soft":
         if "weight" not in raw:
             err.add("C06", "warning", cid, f"ràng buộc mềm thiếu weight, dùng trọng số mặc định {weight}")
-        elif not (isinstance(raw["weight"], int) and not isinstance(raw["weight"], bool) and raw["weight"] >= 0):
-            err.add("C04", "error", cid, "weight phải là số nguyên ≥ 0")
+        elif type(raw["weight"]) is not int or not 0 <= raw["weight"] <= 2**53-1:
+            err.add("C04", "error", cid, "weight phải là số nguyên không âm trong miền số nguyên an toàn của giao diện")
             return None
         else:
             weight = raw["weight"]
@@ -779,8 +779,8 @@ def _resolve_limit(c, params, instance, problem, err):
         return
     key = "max_per_day" if c.template == "U07" else "max_days"
     n = params.get(key)
-    if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
-        err.add("C04", "error", c.id, f"{key} phải là số nguyên ≥ 1")
+    if type(n) is not int or not 1 <= n <= 2**53-1:
+        err.add("C04", "error", c.id, f"{key} phải là số nguyên dương trong miền số nguyên an toàn của giao diện")
         return
     c.level, c.lecturers, c.limit = "duty", _lecturers_of(ids, instance, problem), n
     if problem == "A":
@@ -835,7 +835,7 @@ _RESOLVERS: dict[str, Callable] = {
 }
 
 
-def _cross_check(constraints: list[CustomConstraint], problem: str, err: _Errors) -> None:
+def _cross_check(constraints: list[CustomConstraint], instance, problem: str, err: _Errors) -> None:
     """Mâu thuẫn hiển nhiên giữa các ràng buộc (C08): hai U03 cứng cố định cùng một môn/lớp."""
     fixed: dict[str, str] = {}
     for c in constraints:
@@ -844,6 +844,35 @@ def _cross_check(constraints: list[CustomConstraint], problem: str, err: _Errors
             if unit in fixed:
                 err.add("C08", "error", c.id, f"{unit} đã được cố định bởi ràng buộc {fixed[unit]}")
             fixed[unit] = c.id
+    # Cảnh báo trước khi giải, vẫn cho phép chạy để xác nhận bằng X01.
+    hard = [c for c in constraints if c.enabled and c.hard]
+    seen = []
+    for rule in hard:
+        if rule.template != "U03":
+            continue
+        unit = next(iter(rule.units))
+        cover = {t for start in rule.fixed for t in
+                 (instance.covered(unit, start) if problem == "A" else [start])}
+        for ban in hard:
+            if ban.template not in ("U01", "U02"):
+                continue
+            overlap = cover & ban.slots
+            if overlap and (unit in ban.units or (rule.rooms and rule.rooms <= ban.target_rooms)):
+                err.add("C08", "warning", rule.id, f"{unit} bị {ban.id} cấm tại "
+                        f"{slot_text(min(overlap), problem)}. Đổi ca hoặc nới quy định trước khi chạy.")
+        for other, previous, slots in seen:
+            if not cover & slots or unit == other:
+                continue
+            if problem == "A":
+                a, b = instance.courses[unit], instance.courses[other]
+                conflict = len(rule.fixed) == len(previous.fixed) == 1 and bool(a.students & b.students)
+            else:
+                a, b = instance.classes[unit], instance.classes[other]
+                conflict = a.lecturer_id == b.lecturer_id or bool(a.groups & b.groups)
+            if conflict:
+                err.add("C08", "warning", rule.id, f"{unit} và {other} ({previous.id}) trùng người tại "
+                        f"{slot_text(min(cover & slots), problem)}. Hãy đổi một ca cố định.")
+        seen.append((unit, rule, cover))
 
 
 # ------------------------------------------------------------------------------------------------ mô hình
@@ -1219,7 +1248,7 @@ def _check_timewindow(ck, c, placements, by_unit, duties, problem, slots):
     else:
         for p in placements:
             if p.unit in c.units and any(t in bad for t in p.cover):
-                ck.hit(1, f"{p.unit} {slot_text(p.start, problem)}")
+                ck.hit(1, f"{p.unit} {slot_text(p.start, problem)}, phòng {', '.join(map(str, p.rooms))}")
 
 
 def _check_fixed(ck, c, placements, by_unit, duties, problem, slots):
@@ -1354,7 +1383,7 @@ def report(constraints: list[CustomConstraint], checks: dict[str, Check], proble
             "violations": ck.count if ck else None,
             "penalty": (c.weight * ck.count) if ck and not c.hard else None,
             "satisfied": (ck.count == 0) if ck else None,
-            "details": list(ck.details[:5]) if ck else [],
+            "details": list(ck.details) if ck else [],
         })
     return rows
 

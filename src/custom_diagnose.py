@@ -25,32 +25,40 @@ def diagnose_custom(instance, config: dict, solve: Callable, problem: str, secon
     """Trả (thông báo, True nếu đã xác định được ràng buộc bổ sung gây xung đột).
 
     solve: hàm giải của bài (exam_solver.solve hoặc room_solver.solve), nhận custom_ids, assume, optimize.
-    seconds: giới hạn mỗi lần giải; budget: tổng thời gian cho cả bước thu nhỏ (mặc định 6 × seconds).
+    seconds giới hạn mỗi lần giải, budget giới hạn toàn bước (mặc định min(60, 6 × seconds)).
     """
     hard = [c for c in active(instance) if c.hard]
     if not hard:
         return [], False
     started = time.monotonic()
-    budget = 6 * seconds if budget is None else budget
+    budget = min(60, 6 * seconds) if budget is None else budget
     cfg = dict(config, strategy="single", time_limit_sec=seconds, seeds=None, warm_start=None)
 
-    def run(ids):
-        return solve(instance, cfg, optimize=False, custom_ids=frozenset(ids))
+    def run(ids, assume=False):
+        remaining = budget - (time.monotonic() - started)
+        if remaining <= 0:
+            return None
+        return solve(instance, dict(cfg, time_limit_sec=min(seconds, remaining)),
+                     optimize=assume, custom_ids=frozenset(ids), assume=assume)
 
     every = [c.id for c in hard]
     first = run(every)
+    if first is None:
+        return [_x03_unknown(budget)], False
     if first.status in ("OPTIMAL", "FEASIBLE"):
         return [], False
     if first.status != "INFEASIBLE":
         return [_x03_unknown(seconds)], False
     base = run([])
+    if base is None:
+        return [_x03_unknown(budget)], False
     if base.status == "INFEASIBLE":
         return [_x02()], False
     if base.status not in ("OPTIMAL", "FEASIBLE"):
         return [_x03_unknown(seconds)], False
-    hinted = solve(instance, cfg, optimize=True, custom_ids=frozenset(every), assume=True)
-    current = list(hinted.core) if hinted.status == "INFEASIBLE" and hinted.core else every
-    if current != every and run(current).status != "INFEASIBLE":
+    hinted = run(every, assume=True)
+    current = list(hinted.core) if hinted and hinted.status == "INFEASIBLE" and hinted.core else every
+    if current != every and getattr(run(current), "status", None) != "INFEASIBLE":
         current = every
     partial = False
     for cid in list(current):
@@ -58,7 +66,7 @@ def diagnose_custom(instance, config: dict, solve: Callable, problem: str, secon
             partial = True
             break
         trial = [x for x in current if x != cid]
-        verdict = run(trial).status
+        verdict = getattr(run(trial), "status", None)
         if verdict == "INFEASIBLE":
             current = trial
         elif verdict not in ("OPTIMAL", "FEASIBLE"):
@@ -81,10 +89,10 @@ def diagnose_custom(instance, config: dict, solve: Callable, problem: str, secon
 
 
 def _x03_unknown(seconds: float) -> Message:
-    return Message("X03", "info", f"Chẩn đoán ràng buộc bổ sung: hết {seconds:g} giây mà chưa kết luận được bài toán "
-                                  "có vô nghiệm hay không")
+    return Message("X03", "info", f"Chưa xác định được nguyên nhân vô nghiệm trong giới hạn {seconds:g} giây. "
+                                  "Hãy thử tăng thời gian giải hoặc kiểm tra từng nhóm quy tắc.")
 
 
 def _x02() -> Message:
-    return Message("X02", "warning", "Không ràng buộc bổ sung nào gây vô nghiệm: bỏ hết ràng buộc bổ sung vẫn không xếp "
-                                     "được lịch. Nguyên nhân nằm ở dữ liệu và ràng buộc chung (xem các thông báo N).")
+    return Message("X02", "warning", "Bỏ hết ràng buộc bổ sung vẫn không xếp được lịch. "
+                                     "Cần kiểm tra dữ liệu và ràng buộc chung (xem các thông báo N).")
