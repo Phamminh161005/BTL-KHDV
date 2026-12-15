@@ -31,7 +31,7 @@ bài B. Không có tệp thì hệ thống chạy đúng như trước: kết qu
 | `id` | Mã riêng, 1–50 ký tự chữ, số, `_ . -`. Dùng trong thông báo, vi phạm và kết quả. |
 | `template` | Mã mẫu U01–U10 (mục 2). |
 | `mode` | `hard`: lịch bắt buộc thỏa. `soft`: được vi phạm, mỗi lần vi phạm cộng `weight` vào hàm mục tiêu. |
-| `weight` | Số nguyên ≥ 0, chỉ dùng khi `soft`. Thiếu thì dùng trọng số mặc định của mẫu (thông báo C06). |
+| `weight` | Số nguyên từ 0 đến 2⁵³ − 1, chỉ dùng khi `soft`. Thiếu thì dùng trọng số mặc định của mẫu (thông báo C06). |
 | `enabled` | Mặc định `true`. Ràng buộc tắt được giữ trong tệp nhưng không dùng khi xếp. |
 | `params` | Tham số của mẫu (mục 2). |
 | `note` | Ghi chú tự do. Ràng buộc tạo từ câu tiếng Việt (CT4) lưu câu gốc ở đây. |
@@ -111,7 +111,7 @@ Khi bộ dữ liệu có ràng buộc bổ sung, `schedule.json` và `timetable.
 | C05 | lỗi | Mã môn/lớp/giảng viên/phòng/nhóm không có trong dữ liệu |
 | C06 | cảnh báo | Ràng buộc mềm thiếu `weight`, dùng trọng số mặc định |
 | C07 | cảnh báo | Một phần tử `slots` không khớp ca nào, ràng buộc không có tác dụng (đối tượng rỗng, giảng viên không coi thi/không có lớp), hoặc U05 mềm luôn bị vi phạm |
-| C08 | lỗi | Ràng buộc chắc chắn không thỏa được ngay từ dữ liệu: U03 vào ca không có hoặc môn không bắt đầu được, phòng không đúng loại, không đủ chỗ hoặc đều bận, giảng viên bận, vượt số lượt/buổi; U02 không còn ca nào; U04 không có cách xếp; U05 không có ca bắt đầu chung hoặc hai môn có sinh viên chung mà một môn chỉ có một lượt; U06 các mục có lớp chung; U09 không phòng nào phù hợp; hai U03 cứng cùng một môn/lớp |
+| C08 | lỗi hoặc cảnh báo | Ràng buộc chắc chắn không thỏa được ngay từ dữ liệu: U03 vào ca không có hoặc môn không bắt đầu được, phòng không đúng loại, không đủ chỗ hoặc đều bận, giảng viên bận, vượt số lượt/buổi; U02 không còn ca nào; U04 không có cách xếp; U05 không có ca bắt đầu chung hoặc hai môn có sinh viên chung mà một môn chỉ có một lượt; U06 các mục có lớp chung; U09 không phòng nào phù hợp; hai U03 cứng cùng một môn/lớp |
 | C09 | thông tin | Số ràng buộc đang bật (cứng, mềm) và đang tắt |
 | C10 | cảnh báo | Bộ giải đang chọn (PuLP, tham lam) chưa hỗ trợ ràng buộc bổ sung |
 | X01 | cảnh báo | Không xếp được lịch vì các ràng buộc bổ sung trong `refs.constraint_ids` (kèm mô tả), gợi ý tắt hoặc chuyển sang mềm |
@@ -130,27 +130,52 @@ Khi lịch vô nghiệm và có ràng buộc cứng bổ sung, `src/custom_diagn
 3. Thu nhỏ tập đó bằng cách bỏ lần lượt từng ràng buộc rồi giải lại. Kết quả là một tập tối thiểu (bỏ bất kỳ phần tử
    nào thì xếp được), báo X01 kèm danh sách `id`.
 
-Mỗi lần giải bị giới hạn bởi thời gian chẩn đoán (mặc định min(30 giây, `time_limit_sec`)); hết ngân sách thì báo
-X03 và tập X01 có thể chưa nhỏ nhất. Trên giao diện, sau một lần chạy có X01, phần "Ràng buộc bổ sung" hiện hai nút:
-tắt các ràng buộc đó, hoặc chuyển chúng sang mềm.
+Mỗi lần thử dùng tối đa t = min(30 giây, thời gian giải đã cấu hình). Các lần thử chẩn đoán
+dùng chung giới hạn min(60 giây, 6 × t). Khâu dựng mô hình và trả kết quả có thể làm thời gian thực tế dài hơn.
+X03 cho biết chưa xác định được nguyên nhân hoặc chưa thu hẹp xong tập X01. Trạng thái UNKNOWN của lần xếp
+chính chỉ có nghĩa là chưa tìm thấy lịch và chưa chứng minh vô nghiệm.
 
-## 7. Giao diện
+Khi lịch tham lam không thỏa ràng buộc cứng và hai pha trả UNKNOWN, LNS dùng thời gian còn lại để chạy
+mô hình đầy đủ một lần. Không khởi động lại đồng hồ.
 
-Phần "Ràng buộc bổ sung" nằm ngay trên nút xếp lịch ở trang "A. Lịch thi → 1. Nhập dữ liệu và xếp lịch" và trang
-"B. Lịch học tuần" (nguồn "Kết quả đã lưu" hoặc "Tải CSV lên"). Mọi thao tác ghi ngay vào `constraints.json` của bộ
-dữ liệu đang chọn. Phía trên các tab là cảnh báo lỗi tệp và nút xử lý xung đột X01 (nếu có); bên trong chia năm tab:
+## 7. Giao diện và nghiệm thu
 
-- **Danh sách**: bảng ràng buộc có mô tả tiếng Việt; chọn một dòng để bật/tắt, đổi cứng/mềm, sửa trọng số, xóa;
-- **Nhập bằng câu**: nhập bằng câu tiếng Việt (mục 8) khi đã cấu hình dịch vụ ngôn ngữ; câu ví dụ lấy tên có thật
-  trong bộ dữ liệu đang chọn;
-- **Biểu mẫu**: thêm ràng buộc theo mẫu, chọn đối tượng từ danh sách trong dữ liệu, kiểm tra ngay (C02–C08) trước khi
-  lưu. Biểu mẫu tạo tích của các ngày và các ca đã chọn; tổ hợp khác (ví dụ "Thứ 2 ca 1 và Thứ 3 ca 3") sửa trong JSON;
-- **Ca bận giảng viên**: hai trường riêng "Ca bận" và "Ca muốn tránh" của một giảng viên, lưu thành U01 cứng và U01 mềm;
-- **Nhập/xuất**: tải về / nhập `constraints.json`.
+Ở cả hai bài, chọn dữ liệu có sẵn, tải CSV hoặc [nhập Excel](ct05.md), rồi mở **Ràng buộc bổ sung** trước nút chạy.
+Thao tác lưu cập nhật `constraints.json` trong thư mục của bộ dữ liệu. Với tệp tải lên, thư mục chỉ tồn tại tạm thời.
 
-Ngay trên nút xếp lịch có một dòng cho biết lần xếp tới áp dụng bao nhiêu ràng buộc (bao nhiêu cứng, bao nhiêu mềm).
+- Trong **Danh sách**, chọn mã và bấm **Sửa chi tiết**. Biểu mẫu giữ mã, mẫu, trạng thái bật/tắt,
+  đối tượng, từng tổ hợp ngày và ca, trọng số và ghi chú. Chọn **Lưu chỉnh sửa** hoặc **Hủy chỉnh sửa**.
+- **Nhập bằng câu** cần cấu hình dịch vụ ngôn ngữ ở mục 8. Chỉ xác nhận sau khi kiểm tra đề xuất.
+- **Biểu mẫu** dùng các ngày và các ca đã chọn để tạo quy tắc mới. Dùng **Sửa chi tiết** để đặt ca khác nhau từng ngày.
+- **Ca bận giảng viên** dùng U01 cứng cho ca bận, U01 mềm cho ca muốn tránh.
+- **Nhập/xuất** cho phép lưu nhiều bộ có tên trong phiên, tách riêng A và B. Khi áp dụng, hệ thống kiểm tra
+  lại toàn bộ mã theo dữ liệu đích trước khi thay danh sách. Tải JSON để dùng giữa các phiên.
+- Nếu JSON lỗi, tải bản gốc rồi sửa nội dung, xóa mục lỗi hoặc nhập bản thay thế. Nút chạy bị khóa đến khi hợp lệ.
 
-Sau khi xếp, trang xem kết quả có bảng "Ràng buộc bổ sung": thỏa hay vi phạm bao nhiêu lần, điểm phạt, chi tiết.
+C08 chặn các lỗi tham số và các trường hợp riêng lẻ không thể thỏa theo bảng ở mục trên.
+C08 cũng cảnh báo trước khi chạy nếu ca cố định bị cấm hoặc hai ca cố định trùng sinh viên, nhóm lớp hay
+giảng viên. Với cảnh báo, có thể chỉnh ngay hoặc chạy để xác nhận xung đột bằng bộ giải.
+Sau X01, chọn riêng mã muốn tắt hoặc chuyển mềm. Khi nội dung quy tắc thay đổi, chạy lại để cập nhật chẩn đoán.
+
+Khi mở lịch đã lưu, ứng dụng kiểm tra lại theo `meta.constraints` và dữ liệu đầu vào tương ứng.
+Cần giữ bộ dữ liệu gốc để kiểm tra lại. Bảng kết quả tách số vi phạm cứng và điểm phạt mềm bổ sung.
+Chọn mã vi phạm để xem tối đa 20 mô tả. Điểm phạt vẫn tính đủ mọi lần vi phạm.
+
+### Kiểm tra với hai bộ Excel công khai
+
+Chạy `python -m experiments.check_ct01` từ thư mục dự án. Chương trình đọc lại Excel trong thư mục tạm,
+đối chiếu từng mã, áp dụng hai U01 rồi lưu lịch vào `output/ct01/`. Mỗi bài dùng cấu hình mặc định,
+seed 0, 8 luồng, giới hạn 300 giây. Quy tắc mềm phạt 5 điểm cho mỗi lượt thi hoặc buổi học của đối tượng
+được chọn có sử dụng ca 1 hoặc 2. Các quy tắc dưới đây được thêm để kiểm thử.
+
+| Bộ | Đối tượng | Quy tắc cứng | Mã khớp nguồn | Trạng thái | Giây giải | Vi phạm cứng theo dự án | Điểm mềm bổ sung |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| Exam_12 | E00 | Cấm ngày 19/11/2005 | 78/78 môn | FEASIBLE | 246,953 | 0 | 0 |
+| Test2 | Fis1C | Cấm thứ Hai | 52/52 lớp | OPTIMAL | 17,062 | 0 | 0 |
+
+Mỗi dòng ghi một lần chạy. FEASIBLE chưa chứng minh tối ưu. Validator kiểm tra mô hình dự án sau chuyển đổi,
+với các giới hạn đã ghi trong tài liệu CT05. Kiểm thử trên bộ toy có trường hợp bắt buộc chịu phạt để kiểm tra
+phép nhân trọng số và trường hợp hai quy tắc xung đột để kiểm tra X01.
 
 ## 8. Nhập bằng câu tiếng Việt (CT4)
 
