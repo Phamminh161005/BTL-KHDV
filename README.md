@@ -7,6 +7,9 @@ Bài tập lớn môn Khoa học Dịch vụ. Hệ thống dùng mô hình quy h
 
 ## Tài liệu
 
+**CT05 · Nhập Excel** — Chọn **Tải tệp Excel** ở bài A hoặc B để kiểm tra dữ liệu và đối chiếu trước khi xếp.
+Xem [hướng dẫn và kết quả thử nghiệm](docs/ct05.md), [mẫu lịch thi](docs/mau_A.xlsx) và [mẫu lịch học](docs/mau_B.xlsx).
+
 Đọc theo thứ tự trước khi viết code:
 
 | Tài liệu                                   | Nội dung                                            |

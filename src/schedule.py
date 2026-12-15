@@ -105,6 +105,14 @@ def build_schedule(instance: Optional[Instance], config: dict, messages: list[Me
         "strategy": config["strategy"],
         "config": config,
     }
+    if instance is not None:
+        simulated = sorted(key for key, person in instance.lecturers.items()
+                           if person.is_proctor and person.name.startswith("Simulated proctor "))
+        if simulated:
+            meta["simulated_proctors"] = simulated
+            messages = [*messages, Message("CT05", "warning",
+                        f"Dữ liệu thử nghiệm có {len(simulated)} giám thị mô phỏng. "
+                        "Cần thay bằng danh sách đã xác nhận trước khi sử dụng.")]
     if instance is None or result is None:
         return {"meta": meta, "status": "INPUT_ERROR", "objective": None, "best_bound": None,
                 "solve_time_sec": 0, "penalties": None, "kpi": None, "sittings": [],

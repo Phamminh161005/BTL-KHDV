@@ -1,0 +1,192 @@
+{
+  "source_url": "https://raw.githubusercontent.com/alsuwaylimi/Initialisation-Method-Project/HEAD/ITC2007/exam12.exam",
+  "sha256": "d202fce5eaff43b7c4ba6b061cee0f453f221ea566e26bd7db4804ecd1c4685b",
+  "original_periods": [
+    {
+      "index": 0,
+      "date": "2005-11-19",
+      "start_period": 1,
+      "original_time": "09:30:00",
+      "original_minutes": 130
+    },
+    {
+      "index": 1,
+      "date": "2005-11-21",
+      "start_period": 1,
+      "original_time": "09:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 2,
+      "date": "2005-11-21",
+      "start_period": 3,
+      "original_time": "14:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 3,
+      "date": "2005-11-22",
+      "start_period": 1,
+      "original_time": "09:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 4,
+      "date": "2005-11-22",
+      "start_period": 3,
+      "original_time": "14:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 5,
+      "date": "2005-11-23",
+      "start_period": 1,
+      "original_time": "09:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 6,
+      "date": "2005-11-23",
+      "start_period": 3,
+      "original_time": "14:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 7,
+      "date": "2005-11-24",
+      "start_period": 1,
+      "original_time": "09:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 8,
+      "date": "2005-11-24",
+      "start_period": 3,
+      "original_time": "14:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 9,
+      "date": "2005-11-25",
+      "start_period": 1,
+      "original_time": "09:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 10,
+      "date": "2005-11-25",
+      "start_period": 3,
+      "original_time": "14:00:00",
+      "original_minutes": 190
+    },
+    {
+      "index": 11,
+      "date": "2005-11-26",
+      "start_period": 1,
+      "original_time": "09:30:00",
+      "original_minutes": 190
+    }
+  ],
+  "period_rules": [
+    [
+      "2",
+      "EXAM_COINCIDENCE",
+      "3"
+    ],
+    [
+      "21",
+      "EXAM_COINCIDENCE",
+      "27"
+    ],
+    [
+      "14",
+      "EXCLUSION",
+      "19"
+    ],
+    [
+      "16",
+      "EXCLUSION",
+      "17"
+    ],
+    [
+      "31",
+      "EXCLUSION",
+      "32"
+    ],
+    [
+      "45",
+      "EXCLUSION",
+      "48"
+    ],
+    [
+      "47",
+      "EXCLUSION",
+      "46"
+    ],
+    [
+      "60",
+      "EXCLUSION",
+      "61"
+    ],
+    [
+      "67",
+      "EXCLUSION",
+      "64"
+    ]
+  ],
+  "room_exclusivity_rules": [
+    [
+      "0",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "1",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "8",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "13",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "56",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "59",
+      "ROOM_EXCLUSIVE"
+    ],
+    [
+      "77",
+      "ROOM_EXCLUSIVE"
+    ]
+  ],
+  "institutional_weights": [
+    [
+      "TWOINAROW",
+      "35"
+    ],
+    [
+      "TWOINADAY",
+      "10"
+    ],
+    [
+      "PERIODSPREAD",
+      "5"
+    ],
+    [
+      "NONMIXEDDURATIONS",
+      "5"
+    ],
+    [
+      "FRONTLOAD",
+      "25",
+      "5",
+      "10"
+    ]
+  ],
+  "simulated_proctors": 40
+}
