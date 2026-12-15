@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 import streamlit as st
 from openpyxl import Workbook
+from app.excel_import import excel_input
 
 from experiments.update_report import QUALITY_RATIO, SLA_SECONDS, resch_quality_ok, resch_time_ok
 from src.config import load_config
@@ -131,9 +132,16 @@ def room_rows(sittings):
     ]
 
 
-def export_excel(sittings):
+def export_excel(sittings, simulated_proctors=None):
     workbook = Workbook()
     workbook.remove(workbook.active)
+    if simulated_proctors:
+        notice = workbook.create_sheet("Dữ liệu mô phỏng")
+        notice.column_dimensions["A"].width = 95
+        notice.append(["Chỉ dùng thử nghiệm. Các mã sau là giám thị mô phỏng, cần thay trước khi sử dụng."])
+        for code in simulated_proctors:
+            notice.append([code])
+            notice.cell(notice.max_row, 1).data_type = "s"
     summary = room_rows(sittings)
     students = [
         {**row, "Mã sinh viên": student}
@@ -367,12 +375,13 @@ def page_input():
     st.subheader("Chọn dữ liệu")
     source = st.radio(
         "Nguồn dữ liệu",
-        ["Bộ dữ liệu có sẵn", "Tải lên file CSV"],
+        ["Bộ dữ liệu có sẵn", "Tải lên file CSV", "Tải tệp Excel"],
         horizontal=True,
     )
 
     data_dir = None
     dataset_name = None
+    excel_result = None
 
     if source == "Bộ dữ liệu có sẵn":
         datasets = _available_datasets()
@@ -383,7 +392,7 @@ def page_input():
                                     index=datasets.index("toy") if "toy" in datasets else 0)
         if dataset_name:
             data_dir = str(DATA_DIR / dataset_name)
-    else:
+    elif source == "Tải lên file CSV":
         uploaded_files = st.file_uploader(
             "Chọn các file CSV",
             type=["csv"],
@@ -396,6 +405,12 @@ def page_input():
         else:
             st.info(f"Vui lòng tải lên ít nhất các file: {', '.join(REQUIRED_CSV)}")
             return
+    else:
+        selected = excel_input("A", DATA_DIR, str(CONFIGS_DIR / "default.json"))
+        if selected is None:
+            return
+        folder, excel_result = selected
+        data_dir, dataset_name = str(folder), folder.name
 
     if data_dir is None:
         return
@@ -406,9 +421,10 @@ def page_input():
     config_path = str(CONFIGS_DIR / "default.json")
     if not os.path.exists(config_path):
         config_path = None
-    load_result = load_instance(data_dir, config_path)
+    load_result = excel_result or load_instance(data_dir, config_path)
 
-    _show_messages_from_load(load_result.messages)
+    if excel_result is None:
+        _show_messages_from_load(load_result.messages)
 
     has_error = any(m.level == "error" for m in load_result.messages)
     if has_error:
@@ -458,6 +474,8 @@ def page_input():
         config_path_tmp = _write_temp_config(cfg)
         out_name = "baseline.json" if solver == "baseline" else "schedule.json"   # không ghi đè lịch ILP
         out_path = os.path.join(str(OUTPUT_DIR / dataset_name), out_name)
+        if excel_result is not None:
+            out_path = str(Path(data_dir).parent / out_name)
 
         try:
             with st.spinner("Đang xếp lịch, vui lòng chờ..."):
@@ -582,7 +600,9 @@ def show_schedule(schedule):
             matches = [row for row, room in zip(rows, (r for s in sittings for r in s["rooms"])) if lecturer in room["proctors"]]
             st.dataframe(matches, hide_index=True, width="stretch")
         st.caption("File kết quả chỉ có mã giảng viên được phân công, không có tên hoặc danh sách giảng viên không được phân công.")
-    st.download_button("Xuất Excel", data=export_excel(sittings), file_name="lich_thi.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    simulated = (schedule.get("meta") or {}).get("simulated_proctors")
+    st.download_button("Xuất Excel", data=export_excel(sittings, simulated), file_name="lich_thi.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     from app.constraints_ui import results_section
     results_section(schedule)
 

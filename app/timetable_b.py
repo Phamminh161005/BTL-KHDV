@@ -11,6 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 from openpyxl import Workbook
+from app.excel_import import excel_input
 
 from src.data_loader_b import load_instance_b
 from src.kpi_b import compute_kpi
@@ -120,7 +121,7 @@ def compare_timetables(old, new):
              "Lịch mới": describe(ch["new"])} for ch in changes]
 
 
-SOURCES = ["Kết quả đã lưu", "Tải CSV lên", "Mẫu toy_b tham chiếu"]
+SOURCES = ["Kết quả đã lưu", "Tải CSV lên", "Mẫu toy_b tham chiếu", "Tải tệp Excel"]
 UPLOAD_NAME = "upload_b"
 FILES_B = "week_slots.csv, rooms.csv, lecturers.csv, classes.csv (bắt buộc); class_groups.csv, " \
           "week_unavailability.csv, preferences.csv (tùy chọn)"
@@ -178,8 +179,12 @@ def _run_button(folder, dataset, saved):
             st.error(f"Không chạy được: {exc}")
             return False
     st.session_state["b_last_result"] = (str(folder), result)
-    st.success(f"Đã giải: {result['status']}, mục tiêu {result['objective']}, {len(result['sessions'])} buổi, "
+    summary = (f"Trạng thái: {result['status']}, mục tiêu {result['objective']}, {len(result['sessions'])} buổi, "
                f"{result['solve_time_sec']:.2f} giây. Kết quả lưu ở {saved}.")
+    if result["status"] in ("FEASIBLE", "OPTIMAL") and not result.get("violations"):
+        st.success(summary)
+    else:
+        st.warning(summary)
     for m in result["messages"]:
         if m["level"] in ("error", "warning") or m["code"].startswith("N"):
             st.warning(f"{m['code']}: {m['message']}")
@@ -189,7 +194,13 @@ def _run_button(folder, dataset, saved):
 def page_timetable_b(data_dir, output_dir):
     source = st.radio("Nguồn lịch B", SOURCES, key="b_source", horizontal=True)
     st.session_state.pop("b_active", None)
-    if source == "Tải CSV lên":
+    if source == "Tải tệp Excel":
+        selected = excel_input("B", data_dir, str(ROOT / "configs" / "problem_b.json"))
+        if selected is None:
+            return
+        folder, _ = selected
+        dataset = folder.name
+    elif source == "Tải CSV lên":
         files = st.file_uploader("Tải các file CSV của bài B", type=["csv"], accept_multiple_files=True,
                                  key="b_upload", help=f"Định dạng theo data_schema mục 9: {FILES_B}.")
         if not files:
@@ -213,6 +224,8 @@ def page_timetable_b(data_dir, output_dir):
                                key="b_dataset")
         folder = data_dir / dataset
     saved = output_dir / dataset / "timetable.json"
+    if source == "Tải tệp Excel":
+        saved = folder.parent / "timetable.json"
     if source == "Mẫu toy_b tham chiếu":
         if dataset != "toy_b":
             st.info("Lịch mẫu tham chiếu chỉ có cho bộ toy_b. Chọn toy_b, hoặc chọn \"Kết quả đã lưu\" rồi bấm chạy.")
@@ -231,7 +244,10 @@ def page_timetable_b(data_dir, output_dir):
             st.info(f"Chưa có kết quả cho {dataset}. Bấm nút trên để chạy solver.")
             return
     default = REFERENCE if source == "Mẫu toy_b tham chiếu" else saved
-    path = st.text_input("Đường dẫn timetable.json", str(default), key=f"b_path_{source}_{dataset}")
+    path_key = f"b_path_{source}_{dataset}"
+    if source == "Tải tệp Excel":
+        path_key += f"_{folder.parent.name}"
+    path = st.text_input("Đường dẫn timetable.json", str(default), key=path_key)
     try:
         timetable = read_timetable(path)
         if timetable.get("meta", {}).get("dataset") != dataset:
