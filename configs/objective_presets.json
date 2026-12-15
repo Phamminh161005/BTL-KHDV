@@ -1,6 +1,6 @@
 {
   "balanced": {},
   "students": {"A-S1": 4, "A-S2": 4, "B-S3": 4},
-  "resources": {"A-S3": 4, "A-S4": 4, "A-S6": 4, "B-S1": 8, "B-S4": 4},
-  "lecturers": {"A-S5": 12, "B-S2": 8}
+  "resources": {"A-S3": 8, "A-S4": 8, "A-S6": 8, "B-S1": 8, "B-S4": 8},
+  "lecturers": {"A-S5": 150, "B-S2": 8}
 }

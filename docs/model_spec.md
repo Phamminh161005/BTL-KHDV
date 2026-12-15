@@ -399,7 +399,7 @@ Mặc định giải toàn bộ mô hình một lần bằng CP-SAT, với giớ
 
 Nếu mô hình đầy đủ chạy quá chậm với bộ `large`, dùng chiến lược hai pha:
 
-1. Pha 1: bỏ biến $w$ và các ràng buộc A-H7, A-H8, A-H10, mục tiêu A-S5. Giữ ràng buộc bổ trợ ở cuối A.5 để đảm bảo mỗi ca không dùng nhiều phòng hơn số giám thị cho phép. Giải tìm lượt, ca, phòng và phân sinh viên.
+1. Pha 1 bỏ biến $w$ và các ràng buộc A-H7, A-H8, A-H10. Giữ ràng buộc bổ trợ ở cuối A.5 để đảm bảo mỗi ca không dùng nhiều phòng hơn số giám thị cho phép. Giải tìm lượt, ca, phòng và phân sinh viên. Với $G>0$ giám thị và tổng $D$ ca coi thi tính theo số phòng, thời lượng và số giám thị mỗi phòng, pha này dùng cận dưới $[D \bmod G \ne 0]$ cho A-S5. Khi $D$ không chia hết cho $G$, tải nguyên lớn nhất và nhỏ nhất phải lệch ít nhất một ca. Lịch bận có thể làm chênh lệch thực tế cao hơn.
 2. Pha 2: cố định kết quả pha 1, chỉ giải phần giám thị (biến $w$, A-H7, A-H8, A-H10, A-S5). Bài toán này nhỏ và giải rất nhanh.
 
 Hai pha có thể cho lời giải kém hơn giải một lần, vì pha 1 không biết lịch bận của từng giám thị. Nếu pha 2 vô nghiệm (hiếm, chỉ xảy ra khi bật A-H10 hoặc khi ràng buộc giữ nguyên giám thị cho lượt 2 ca không thỏa được), quay lại giải một lần với giới hạn thời gian dài hơn. Khi viết báo cáo, so sánh hai cách này là một phần thực nghiệm tốt.

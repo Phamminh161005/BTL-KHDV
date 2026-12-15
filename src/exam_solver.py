@@ -659,7 +659,7 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
     """Giải A.7: pha 1 xếp lịch/phòng/SV, pha 2 cố định lịch và phân giám thị.
 
     Giữ nguyên solver single ở trên. Cận dưới pha 1 hợp lệ cho toàn bài toán
-    vì đã bỏ A-S5 (không âm, trọng số không âm) và nới lỏng A-H7/H8/H10.
+    vì dùng cận dưới của A-S5 và nới lỏng A-H7/H8/H10.
     """
     budget = max(0.0, float(config["time_limit_sec"]))
     nu = int(config["proctors_per_room"])
@@ -851,12 +851,21 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
     applied = apply_constraints(model, custom, ModelView("A", list(slots), starts=x, cover=cov, rooms=u)) \
         if custom else None
 
-    # A.6/A.7: mục tiêu pha 1 giữ A-S1,2,3,4,6 và BỎ A-S5.
+    # Tổng số ca coi thi D đã biết khi chọn phòng. Nếu D không chia hết
+    # cho số giám thị G thì chênh lệch tải nguyên phải ít nhất là một ca.
+    load_gap_lb = 0
+    if proctors and weights["A-S5"]:
+        duties = nu * sum(courses[c].num_periods * var for (c, _, _), var in u.items())
+        average_floor = model.NewIntVar(0, len(slots), "floor_duty_load")
+        load_gap_lb = model.NewBoolVar("uneven_duty_load")
+        model.Add(duties >= len(proctors) * average_floor)
+        model.Add(duties <= len(proctors) * average_floor + (len(proctors) - 1) * load_gap_lb)
     model.Minimize(
         weights["A-S1"] * p1
         + weights["A-S2"] * p2
         + weights["A-S3"] * p3
         + weights["A-S4"] * p4
+        + weights["A-S5"] * load_gap_lb
         + weights["A-S6"] * p6
         + (applied.objective(custom) if applied is not None else 0)
     )
@@ -874,11 +883,27 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
             ],
         )
     if hint is not None:
-        # Gợi ý cho pha 1 (chỉ x, u, q; giám thị do pha 2 xếp)
+        # Gợi ý cả biến phạt để CP-SAT có thể dùng ngay lịch ban đầu.
         hint_x, hint_u, hint_q, _ = _base_keys(hint, instance)
         for keys, variables in ((hint_x, x), (hint_u, u), (hint_q, q)):
             for k, var in variables.items():
                 model.AddHint(var, 1 if k in keys else 0)
+        starts_hint = defaultdict(int)
+        for sitting in hint.sittings:
+            for student in sitting.students:
+                starts_hint[student, sitting.start[0]] += 1
+        for var, (i, day) in zip(a_terms, exams_per_day, strict=True):
+            model.AddHint(var, max(0, starts_hint[i, day] - 1))
+        pairs = ((i, d, d2) for i in student_courses for d, d2 in instance.day_pairs)
+        for var, (i, d, d2) in zip(b_terms, pairs, strict=True):
+            model.AddHint(var, max(0, starts_hint[i, d] + starts_hint[i, d2] - 1))
+        if proctors and weights["A-S5"]:
+            total = nu * sum(courses[c].num_periods for c, _, _ in hint_u)
+            model.AddHint(average_floor, total // len(proctors))
+            model.AddHint(load_gap_lb, int(total % len(proctors) != 0))
+        phase1_seconds = min(phase1_seconds, max(0.0, 0.8 * budget - elapsed()))
+        if phase1_seconds <= 0:
+            return SolveResult("UNKNOWN", elapsed(), solver_name=solver_name)
     configure(phase1, phase1_seconds)
     status1 = phase1.Solve(model)
     if status1 not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -986,7 +1011,7 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
             f"thời gian tổng {elapsed():.2f}s",
         )
     )
-    # Cận dưới pha 1 là cận dưới hợp lệ của bài toán đầy đủ (A-S5 >= 0).
+    # Pha 2 dùng chênh lệch thực tế thay cho cận dưới của pha 1.
     # Chỉ chứng minh tối ưu toàn cục khi mục tiêu nguyên thực tế trùng cận dưới;
     # pha 1/pha 2 OPTIMAL riêng lẻ KHÔNG đủ để kết luận tối ưu toàn cục.
     proven_optimal = abs(float(objective) - phase1_bound) <= 1e-6

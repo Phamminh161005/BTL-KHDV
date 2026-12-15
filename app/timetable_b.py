@@ -252,7 +252,7 @@ def page_timetable_b(data_dir, output_dir):
                                                      step=10.0, value=float(defaults["time_limit_sec"]),
                                                      key="b_time_limit")
         with right:
-            config["weights"] = objective_weights("B", defaults, PENALTY_NOTES_B)
+            config["weights"] = objective_weights("B", defaults, PENALTY_NOTES_B, folder=folder)
         # Ràng buộc bổ sung (CT1, CT4) của bộ dữ liệu, đặt trước nút chạy
         from app.constraints_ui import constraints_section
         last_folder, last_result = st.session_state.get("b_last_result", (None, None))

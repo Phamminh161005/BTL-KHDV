@@ -136,10 +136,13 @@ thư mục tạm (biến môi trường `EXAM_APP_DATA_DIR`, `EXAM_APP_OUTPUT_DI
 
 - Chọn **Cân bằng**, **Ưu tiên sinh viên**, **Tiết kiệm tài nguyên** hoặc **Ưu tiên giảng viên** trước khi xếp lịch.
   Các hệ số nằm trong [objective_presets.json](configs/objective_presets.json) và nhân với trọng số mặc định của từng bài.
-  Mở **Nâng cao** để xem hoặc sửa trọng số; sửa tay chuyển lựa chọn sang **Tùy chỉnh**.
+  Mở **Nâng cao** để xem hoặc sửa trọng số. Sửa tay chuyển lựa chọn sang **Tùy chỉnh**.
+- Ở bài B, mở **Xếp theo thứ tự ưu tiên**, chọn một trong sáu thứ tự và bấm **Áp dụng thứ tự**.
+  Hệ thống tính trọng số theo số buổi và sức chứa phòng của dữ liệu hiện tại. Khi đổi dữ liệu, hệ thống tính lại các trọng số này.
+  Chỉ trạng thái `OPTIMAL` xác nhận tối ưu theo thứ tự đã chọn. Khi có quy tắc mềm CT01, dùng bốn cấu hình thông thường.
 - Mở **So sánh hai mục tiêu**, chọn hai bộ trọng số và chạy. Hai lượt dùng chung dữ liệu, ràng buộc và thiết lập giải,
   kể cả seed, số luồng và giới hạn thời gian **mỗi lượt**. Tab **So sánh hai lịch** hiển thị trạng thái, cấu hình,
-  KPI và điểm phạt chưa nhân trọng số. Không so trực tiếp tổng điểm giữa hai bộ trọng số. Kết quả ghi riêng ở
+  KPI, điểm phạt chưa nhân trọng số và chênh lệch. Có thể tải cả hai lịch trong một tệp JSON. Không so trực tiếp tổng điểm giữa hai bộ trọng số. Kết quả ghi riêng ở
   `output/<bộ dữ liệu>/objectives_a/` hoặc `objectives_b/`; không ghi đè lịch thường. Xếp tham lam không hỗ trợ so sánh mục tiêu.
 - Trong **Tổng quan**, chọn chỉ số: bài A có phòng dùng/phòng rảnh, sinh viên đang thi, giám thị đang coi/giám thị rảnh
   và số sinh viên thi ít nhất hai môn mỗi ngày. Bài B có phòng thường, phòng máy (đánh dấu vượt ngưỡng dự phòng)

@@ -1,7 +1,10 @@
 """Shared Streamlit controls for CT02."""
+import json
+from itertools import permutations
+
 import streamlit as st
 
-from src.objectives import compare_objectives, preset_weights
+from src.objectives import GROUPS, compare_objectives, preset_weights, priority_weights_b
 
 SOLVED = {"OPTIMAL", "FEASIBLE"}
 LABELS = {
@@ -13,20 +16,55 @@ LABELS = {
 }
 
 
-def objective_weights(problem, defaults, notes):
+def objective_weights(problem, defaults, notes, folder=None):
     preset_key = f"objective_{problem}"
     weight_keys = preset_weights(problem, defaults, "balanced")
 
+    order_key = f"applied_order_{problem}"
+
     def use_preset():
+        st.session_state.pop(order_key, None)
         choice = st.session_state[preset_key]
         if choice != "custom":
             st.session_state.update({f"weight_{k}": v for k, v in preset_weights(problem, defaults, choice).items()})
 
     def mark_custom():
+        st.session_state.pop(order_key, None)
         st.session_state[preset_key] = "custom"
+
+    if problem == "B" and folder and order_key in st.session_state:
+        from src.data_loader_b import read_problem_b
+        data = read_problem_b(str(folder), defaults, [])
+        try:
+            if not data.ok:
+                raise ValueError("Cần sửa dữ liệu hoặc ràng buộc trước.")
+            weights = priority_weights_b(data.instance, st.session_state[order_key], defaults)
+        except ValueError as exc:
+            st.warning(f"{exc} Đã chuyển về Cân bằng.")
+            st.session_state[preset_key] = "balanced"
+            use_preset()
+        else:
+            st.session_state[preset_key] = "custom"
+            st.session_state.update({f"weight_{k}": v for k, v in weights.items()})
 
     selected = st.selectbox("Mục tiêu ưu tiên", list(LABELS), format_func=LABELS.get, key=preset_key,
                             on_change=use_preset)
+    if selected in GROUPS[problem]:
+        st.caption("Tăng trọng số cho " + ", ".join(GROUPS[problem][selected]) + ".")
+    if problem == "B" and folder:
+        with st.expander("Xếp theo thứ tự ưu tiên"):
+            st.caption("Chọn từ cao xuống thấp. Áp dụng sẽ điền trọng số Tùy chỉnh. "
+                       "Chỉ trạng thái OPTIMAL xác nhận tối ưu theo thứ tự này.")
+            st.selectbox("Thứ tự ba mục tiêu", list(permutations(GROUPS["B"])),
+                         format_func=lambda seq: " → ".join(LABELS[g] for g in seq),
+                         key="priority_order_B")
+
+            def apply_order():
+                st.session_state[order_key] = st.session_state["priority_order_B"]
+
+            st.button("Áp dụng thứ tự", key="apply_order_B", on_click=apply_order)
+            if order_key in st.session_state:
+                st.caption("Đang áp dụng " + " → ".join(LABELS[g] for g in st.session_state[order_key]))
     with st.expander("Nâng cao: trọng số ràng buộc mềm"):
         defaults_for_choice = preset_weights(problem, defaults, selected if selected != "custom" else "balanced")
         return {key: st.number_input(key, min_value=0, step=1, value=defaults_for_choice[key], key=f"weight_{key}",
@@ -91,6 +129,15 @@ def show_objective_comparison(comparison, *, problem, kpi_notes, ratios, penalty
         st.warning("Có lượt chưa có lịch hợp lệ. Chỉ hiển thị KPI và điểm phạt của lượt có lịch hợp lệ.")
     elif any(r["status"] != "OPTIMAL" for r in pair):
         st.info("Ít nhất một lượt chưa chứng minh tối ưu; bảng chỉ đối chiếu các lịch tìm được.")
+    if all(usable):
+        st.caption("Chênh lệch = lượt 2 trừ lượt 1. Tỷ lệ tính bằng điểm phần trăm. Điểm phạt gốc càng thấp càng tốt.")
+        for group, keys in GROUPS[problem].items():
+            if LABELS[group] not in labels:
+                continue
+            if all(result["penalties"][key] == 0 for result in pair for key in keys):
+                st.info(f"{LABELS[group]} · Cả hai lịch đều đạt mức phạt thấp nhất là 0 cho {', '.join(keys)}.")
+        if pair[0]["penalties"] == pair[1]["penalties"]:
+            st.info("Các điểm phạt gốc bằng nhau. Hai lịch vẫn có thể khác ca, phòng hoặc người được phân công.")
     for title, field, notes in (("KPI", "kpi", kpi_notes), ("Điểm phạt gốc", "penalties", penalty_notes)):
         rows = []
         for key, note in notes.items():
@@ -98,6 +145,13 @@ def show_objective_comparison(comparison, *, problem, kpi_notes, ratios, penalty
             for label, result, valid in zip(columns, pair, usable):
                 value = (result.get(field) or {}).get(key) if valid else None
                 row[label] = "—" if value is None else f"{value:.2%}" if key in ratios else str(value)
+            values = [(r.get(field) or {}).get(key) for r in pair]
+            row["Chênh lệch"] = "—"
+            if all(usable) and all(isinstance(v, (int, float)) for v in values):
+                delta = values[1] - values[0]
+                row["Chênh lệch"] = f"{100*delta:+.2f} đpt" if key in ratios else f"{delta:+g}"
             rows.append(row)
         st.markdown(f"**{title}**")
         st.dataframe(rows, hide_index=True, width="stretch")
+    st.download_button("Tải hai lịch và cấu hình so sánh", json.dumps(dict(zip(columns, pair)), ensure_ascii=False),
+                       file_name=f"so_sanh_{problem}.json", mime="application/json", key=f"download_pair_{problem}")

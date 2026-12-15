@@ -642,27 +642,54 @@ Ca có 3 phòng máy rảnh (`medium_b`):
 
 ## Thử nghiệm mục tiêu ưu tiên CT02
 
-Chạy tuần tự bốn cấu hình trong `configs/objective_presets.json` với OR-Tools 9.15, seed 0, 8 luồng;
-chỉ đổi trọng số. Bài A dùng `auto` và giới hạn 55 giây, bài B dùng `single` và giới hạn 20 giây.
-Các cột điểm phạt là giá trị **chưa nhân trọng số**. Mọi lịch bên dưới có 0 vi phạm cứng.
+Chạy `python -m experiments.check_ct02` từ thư mục gốc. Xem cấu hình, lịch và `summary.json` tại
+`output/ct02/<bộ dữ liệu>_0_<giới hạn>s/`. Mỗi bộ dữ liệu dùng CP-SAT 9.15.6755, 8 luồng, seed 0,
+cùng giới hạn cho từng lượt và chỉ thay trọng số theo `configs/objective_presets.json`.
+Chương trình kiểm tra lại ràng buộc cứng, điểm phạt gốc và tổng theo trọng số của từng lịch.
+Tất cả lịch dưới đây có 0 vi phạm cứng. Các cột S là điểm phạt chưa nhân trọng số.
 
-| Bộ dữ liệu | Mục tiêu | Trạng thái | Giây | Điểm phạt theo thứ tự S1…S6 (A) hoặc S1…S4 (B) |
-| --- | --- | --- | ---: | --- |
-| `medium` | Cân bằng | FEASIBLE | 45,829 | 8, 520, 34, 279, 1, 5 |
-| `medium` | Sinh viên | FEASIBLE | 45,875 | 5, 388, 24, 350, 1, 20 |
-| `medium` | Tài nguyên | FEASIBLE | 46,000 | 14, 537, 35, 279, 1, 4 |
-| `medium` | Giảng viên | FEASIBLE | 46,234 | 11, 495, 33, 374, 1, 9 |
-| `medium_b` | Cân bằng | OPTIMAL | 3,984 | 1177, 0, 0, 6 |
-| `medium_b` | Sinh viên | OPTIMAL | 3,750 | 1177, 0, 0, 6 |
-| `medium_b` | Tài nguyên | OPTIMAL | 3,953 | 1177, 0, 0, 6 |
-| `medium_b` | Giảng viên | OPTIMAL | 3,532 | 1177, 0, 0, 6 |
+### Lịch thi `medium` với giới hạn 90 giây mỗi lượt
 
-- A: mục tiêu sinh viên giảm số sinh viên thi dồn từ 8 xuống 5, nhưng tăng số lượt bổ sung. Mục tiêu tài nguyên
-  giảm số lượt bổ sung từ 5 xuống 4, nhưng điểm phạt tách phòng tăng và số sinh viên thi dồn từ 8 lên 14.
-  Chênh lệch tải giám thị giữ ở 1 ca, nên chưa quan sát được cải thiện cho preset giảng viên.
-- B: lịch cân bằng đã có 0 buổi dồn lớp trong ngày và 0 buổi vào ca giảng viên muốn tránh. Cả bốn lần giải đạt cùng
-  bộ điểm phạt. Do đó tiêu chí mọi preset cải thiện KPI mục tiêu chưa đạt trên hai bộ mẫu; không suy diễn từ tổng điểm
-  đã nhân trọng số hoặc từ một lần chạy chưa chứng minh tối ưu.
+Chế độ `auto` chọn hai pha. Cả bốn lịch đạt `FEASIBLE`. Số sinh viên thi dồn đếm mỗi sinh viên
+có ít nhất hai môn trong một ngày đúng một lần trong cả kỳ. S1 cộng số môn vượt một theo từng sinh viên và ngày.
+S2 cộng số môn vượt một theo từng sinh viên và từng cặp ngày liền kề.
+
+| Mục tiêu | Giây | SV thi dồn | Lượt thi | S1 | S2 | S3 | S4 | S5 | S6 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cân bằng | 73,406 | 18 | 34 | 18 | 554 | 35 | 289 | 1 | 4 |
+| Sinh viên | 74,062 | 2 | 52 | 2 | 389 | 29 | 346 | 1 | 22 |
+| Tài nguyên | 73,625 | 11 | 34 | 11 | 556 | 34 | 210 | 1 | 4 |
+| Giảng viên | 73,640 | 8 | 34 | 8 | 517 | 37 | 235 | 0 | 4 |
+
+- Ưu tiên sinh viên giảm từ 18 xuống 2 sinh viên thi dồn. Số lượt thi bổ sung sau lượt đầu mỗi môn (S6) tăng từ 4 lên 22.
+- Ưu tiên tài nguyên giảm tổng số phòng vượt một phòng mỗi lượt (S3) từ 35 xuống 34 và số chỗ trống cộng theo ca (S4) từ 289 xuống 210. S2 tăng 2.
+- Ưu tiên giảng viên chia đều 7 ca mỗi người. Ở lịch Cân bằng, người coi ít nhất 6 ca và nhiều nhất 7 ca. S3 tăng từ 35 lên 37.
+
+Đây là kết quả của một lượt chạy đa luồng cho mỗi cấu hình. Có thể thu được lịch khác khi chạy lại.
+Trong lần thử 55 giây trước khi bổ sung gợi ý biến phạt, cả bốn lịch đều đạt `FEASIBLE`.
+Cân bằng, Sinh viên và Giảng viên cùng có S1…S6 bằng (19, 574, 35, 616, 1, 4).
+Tài nguyên có (14, 583, 35, 520, 1, 4). Hai đợt khác cả thời gian và gợi ý nên chưa tách được ảnh hưởng của từng thay đổi.
+
+### Lịch học `medium_b` với giới hạn 20 giây mỗi lượt
+
+Chế độ `single`. Cả năm lượt đạt `OPTIMAL`. Dòng cuối là phép kiểm tra riêng đặt trọng số S2 và S3 bằng 0.
+
+| Mục tiêu | Giây | S1 | S2 | S3 | S4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cân bằng | 5,953 | 1177 | 0 | 0 | 6 |
+| Sinh viên | 3,875 | 1177 | 0 | 0 | 6 |
+| Tài nguyên | 5,578 | 1177 | 0 | 0 | 6 |
+| Giảng viên | 6,063 | 1177 | 0 | 0 | 6 |
+| Chỉ tính tài nguyên | 5,672 | 1177 | 10 | 1 | 6 |
+
+Cân bằng đã có 0 buổi trùng ca giảng viên muốn tránh (S2) và 0 buổi vượt một buổi mỗi lớp mỗi ngày (S3).
+S1 cộng chỗ trống theo buổi. S4 cộng số phòng máy dùng vượt ngưỡng theo ca.
+Khi chỉ tối ưu tài nguyên, giá trị nhỏ nhất của S1 + 30 × S4 là 1177 + 30 × 6 = 1357, bằng Cân bằng.
+Do đó yêu cầu giảm nghiêm ngặt cả ba mục tiêu so với Cân bằng trên bộ này là bất khả thi với tỷ lệ trên.
+
+`python -m pytest tests/test_objectives.py` kiểm tra thêm các tình huống có đánh đổi.
+Ba tình huống bài B lần lượt giảm S3 từ 1 xuống 0, S1 từ 30 xuống 0 và S2 từ 1 xuống 0.
+Tình huống hai pha bài A giảm chênh lệch tải từ 1 ca xuống 0 khi dùng thêm một phòng.
 
 ## Đánh giá nhập ràng buộc bằng câu tiếng Việt (CT4)
 
