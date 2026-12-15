@@ -168,9 +168,9 @@ def _show_load_messages(messages):
                 show(f"{m.code}{where}: {m.message}")
 
 
-def _run_button(folder, dataset, saved):
+def _run_button(folder, dataset, saved, disabled=False):
     """Nút chạy solver; trả về True nếu vừa chạy xong."""
-    if not st.button(f"Chạy xếp lịch B cho {dataset} (CP-SAT)", key="b_run_solver"):
+    if not st.button(f"Chạy xếp lịch B cho {dataset} (CP-SAT)", key="b_run_solver", disabled=disabled):
         return False
     with st.spinner("Đang giải..."):
         try:
@@ -186,7 +186,7 @@ def _run_button(folder, dataset, saved):
     else:
         st.warning(summary)
     for m in result["messages"]:
-        if m["level"] in ("error", "warning") or m["code"].startswith("N"):
+        if m["level"] in ("error", "warning") or m["code"].startswith(("N", "X")):
             st.warning(f"{m['code']}: {m['message']}")
     return True
 
@@ -235,9 +235,12 @@ def page_timetable_b(data_dir, output_dir):
         # Ràng buộc bổ sung (CT1, CT4) của bộ dữ liệu, đặt trước nút chạy
         from app.constraints_ui import constraints_section
         last_folder, last_result = st.session_state.get("b_last_result", (None, None))
-        constraints_section(folder, "B", "cc_b", last_result=last_result if last_folder == str(folder) else None)
-        if _run_button(folder, dataset, saved) and source == "Tải CSV lên":
-            st.session_state["b_upload_ran"] = upload_key
+        valid = constraints_section(folder, "B", "cc_b", last_result=last_result if last_folder == str(folder) else None)
+        if _run_button(folder, dataset, saved, disabled=not valid):
+            if source == "Tải CSV lên":
+                st.session_state["b_upload_ran"] = upload_key
+            if any(m["code"] == "X01" for m in st.session_state["b_last_result"][1]["messages"]):
+                st.rerun()
         # Với dữ liệu tải lên, chỉ hiện kết quả đã chạy cho đúng bộ file đang tải, không lấy kết quả của bộ trước
         fresh = source != "Tải CSV lên" or st.session_state.get("b_upload_ran") == upload_key
         if not saved.is_file() or not fresh:
@@ -254,13 +257,32 @@ def page_timetable_b(data_dir, output_dir):
             raise ValueError("Bộ dữ liệu trong lịch khác bộ đang chọn.")
         st.write(f"Trạng thái B: {timetable.get('status')}")
         if timetable.get("status") not in ("OPTIMAL", "FEASIBLE"):
+            if timetable.get("status") == "UNKNOWN":
+                st.warning("Chưa tìm được lịch trong thời gian cho phép. Chưa thể kết luận vô nghiệm.")
+            elif timetable.get("status") == "INFEASIBLE":
+                st.warning("Bộ giải đã chứng minh vô nghiệm.")
             st.warning("Chưa có lời giải B hợp lệ để hiển thị.")
+            for message in timetable.get("messages", []):
+                if message["code"].startswith("X"):
+                    st.info(f"{message['code']} — {message['message']}")
             return
-        # Ràng buộc bổ sung có thể đã đổi sau lần chạy: soát ràng buộc chung, kết quả ràng buộc bổ sung lấy từ file
-        loaded = load_instance_b(str(folder), with_constraints=False)
+        # Khôi phục cấu hình của lần chạy, độc lập với constraints.json hiện tại.
+        from src.data_loader_b import read_problem_b
+        saved_config = timetable["meta"].get("config", {})
+        if not isinstance(saved_config, dict):
+            raise ValueError("Cấu hình lịch B không hợp lệ.")
+        from src.config import load_config
+        cfg = load_config(None, [])
+        cfg.update(problem="B", strategy="single",
+                   allow_lecture_in_lab=saved_config.get("allow_lecture_in_lab", False),
+                   lab_reserve_ratio=saved_config.get("lab_reserve_ratio", 0.85))
+        if type(cfg["lab_reserve_ratio"]) not in (int, float) or not 0 < cfg["lab_reserve_ratio"] <= 1:
+            raise ValueError("Tỷ lệ sử dụng phòng máy không hợp lệ.")
+        loaded = read_problem_b(str(folder), cfg, [], with_constraints=False)
         if not loaded.ok:
             raise ValueError("Dữ liệu B không hợp lệ: " + "; ".join(m.message for m in loaded.messages if m.level == "error"))
-        violations = validate_b(loaded.instance, timetable)
+        from src.saved_constraints import recheck
+        violations = recheck(loaded.instance, timetable, "B")
         if violations:
             st.error("Lịch vi phạm ràng buộc cứng; không dùng lịch này.")
             st.dataframe(violations, hide_index=True)

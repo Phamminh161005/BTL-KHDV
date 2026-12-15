@@ -112,6 +112,17 @@ finally:
     assert len(preview) == count
     assert set(preview["Kết quả"]) == {"Khớp"}
     assert any("Xếp lịch" in button.label or button.key == "b_run_solver" for button in app.button)
+    folder = app.session_state[f"excel_{problem}"][2]
+    path = folder / "constraints.json"
+    path.write_text("{", encoding="utf8")
+    app.run()
+    assert not app.exception
+    assert any("C01" in error.value for error in app.error)
+    assert next(b for b in app.button if b.label == "Xếp lịch" or b.key == "b_run_solver").disabled
+    next(a for a in app.text_area if a.label == "Sửa nội dung constraints.json").input("[]").run()
+    next(b for b in app.button if b.label == "Kiểm tra và lưu").click().run()
+    assert not app.exception and not app.error
+    assert not next(b for b in app.button if b.label == "Xếp lịch" or b.key == "b_run_solver").disabled
 
 
 @pytest.mark.parametrize("missing", ["column", "value"])

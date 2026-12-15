@@ -35,7 +35,7 @@ def open_toy(timeout=60):
 def section(app, prefix):
     """Khối expander "Ràng buộc bổ sung" của bài A (prefix cc_a) hoặc B (cc_b)."""
     found = [e for e in app.expander if e.label.startswith("Ràng buộc bổ sung")]
-    keyed = [e for e in found if any(w.key and w.key.startswith(prefix) for w in e.selectbox)]
+    keyed = [e for e in found if any(w.key and w.key.startswith(prefix) for w in [*e.selectbox, *e.text_area])]
     return keyed[0]
 
 
@@ -46,6 +46,105 @@ def widget(group, label):
 def saved(data_dir, name="toy"):
     path = data_dir / name / "constraints.json"
     return json.loads(path.read_text(encoding="utf-8"))["constraints"] if path.is_file() else []
+
+
+def test_edit_cancel_and_reuse_profile(dirs):
+    data, _ = dirs
+    rule = {"id": "keep", "template": "U01", "mode": "hard", "note": "Ban đầu",
+            "params": {"target": {"type": "lecturer", "ids": ["GV01"]},
+                       "slots": [{"date": "2026-12-16", "period": 2}, {"weekday": 2, "period": [1, 3]}]}}
+    (data / "toy/constraints.json").write_text(json.dumps({"constraints": [rule]}), encoding="utf8")
+    app = open_toy()
+
+    def click(label):
+        widget(section(app, "cc_a").button, label).click().run()
+        assert not app.exception
+
+    widget(section(app, "cc_a").text_input, "Tên bộ quy định").input("Thi cuối kỳ").run()
+    click("Lưu bộ quy định")
+    click("Sửa chi tiết")
+    click("Hủy chỉnh sửa")
+    assert saved(data) == [rule]
+    click("Sửa chi tiết")
+    box = section(app, "cc_a")
+    assert widget(box.multiselect, "Chọn giảng viên").value == ["GV01"]
+    widget(box.multiselect, "Chọn giảng viên").select("GV02").run()
+    click("Lưu chỉnh sửa")
+    new = saved(data)[0]
+    assert new["id"] == "keep" and new["mode"] == "hard" and new["note"] == rule["note"]
+    assert new["params"]["target"]["ids"] == ["GV01", "GV02"]
+    assert new["params"]["slots"] == rule["params"]["slots"]
+    click("Thay danh sách hiện tại bằng bộ này")
+    assert saved(data) == [rule]
+
+
+def test_invalid_template_and_broken_json_do_not_crash_b(dirs):
+    data, _ = dirs
+    path = data / "toy_b/constraints.json"
+    path.write_text('[{"id":"x","template":[],"mode":"hard","params":{}}]', encoding="utf8")
+    app = open_toy()
+    assert app.button(key="b_run_solver").disabled
+    path.write_text("{", encoding="utf8")
+    app.run()
+    assert not app.exception and app.button(key="b_run_solver").disabled
+    box = section(app, "cc_b")
+    widget(box.text_area, "Sửa nội dung constraints.json").input("[]").run()
+    widget(section(app, "cc_b").button, "Kiểm tra và lưu").click().run()
+    assert not app.exception and not app.button(key="b_run_solver").disabled
+
+
+def test_selective_conflict_and_changed_snapshot(dirs):
+    data, _ = dirs
+    path = data / "toy/constraints.json"
+    rules = [{"id": code, "template": "U01", "mode": "hard", "params": {
+        "target": {"type": "course", "ids": ["INT2204"]}, "slots": [{"period": i}]}}
+        for i, code in enumerate(("one", "two"), 1)]
+    path.write_text(json.dumps({"constraints": rules}), encoding="utf8")
+    app = open_toy()
+    app.session_state["run_data_dir"] = str(data / "toy")
+    app.session_state["schedule_result"] = {
+        "meta": {"constraints": {"constraints": rules}}, "status": "INFEASIBLE",
+        "messages": [{"code": "X01", "level": "warning", "message": "Xung đột",
+                      "refs": {"constraint_ids": ["one", "two"]}}]}
+    app.run()
+    box = section(app, "cc_a")
+    widget(box.multiselect, "Chọn mã cần xử lý").unselect("one").run()
+    widget(section(app, "cc_a").button, "Tắt các ràng buộc này").click().run()
+    assert not app.exception
+    assert [row.get("enabled", True) for row in saved(data)] == [True, False]
+    assert not any(b.label == "Tắt các ràng buộc này" for b in app.button)
+    rules = json.loads(path.read_text(encoding="utf8"))["constraints"]
+    rules[1].pop("enabled")
+    rules[1]["params"]["slots"] = [{"period": 3}]
+    path.write_text(json.dumps({"constraints": rules}), encoding="utf8")
+    app.run()
+    assert not any(b.label == "Tắt các ràng buộc này" for b in app.button)
+
+
+@pytest.mark.parametrize("problem", ["A", "B"])
+def test_editor_round_trip_all_templates(problem):
+    from tests.test_custom_constraints import HARD_A, HARD_B
+    examples = HARD_A if problem == "A" else HARD_B
+    if problem == "A":
+        examples = [*examples, {"id": "same", "template": "U05", "mode": "hard",
+                                "params": {"target": {"type": "course", "ids": ["INT2211", "INT3306"]}}}]
+    if problem == "B":
+        examples = [*examples, {"id": "gap", "template": "U10", "mode": "soft", "weight": 13,
+                                "params": {"target": {"type": "lecturer", "ids": "*"}}}]
+    script = f"""
+import streamlit as st
+from app.constraints_ui import _seed_editor, _form, _load_base
+from src.custom_constraints import check_one
+instance = _load_base({str(ROOT / "data" / ("toy" if problem == "A" else "toy_b"))!r}, {problem!r}).instance
+for i, rule in enumerate({examples!r}):
+    key = f"edit_{{i}}"
+    _seed_editor(key, rule)
+    candidate = _form(instance, {problem!r}, [], key, editing=rule)
+    assert candidate and check_one(candidate, instance, {problem!r})[0]
+    assert candidate["params"] == rule["params"], (candidate, rule)
+"""
+    app = AppTest.from_string(script, default_timeout=60).run()
+    assert not app.exception
 
 
 def test_add_toggle_and_delete_constraint_a(dirs):

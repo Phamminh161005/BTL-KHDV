@@ -42,7 +42,8 @@ def excel_input(problem, data_dir, config_path=None):
     if not parsed.ok:
         return None
     load = load_instance_b if problem == "B" else load_instance
-    result = load(str(folder), config_path)
+    # Cho phép sửa constraints.json kể cả khi cấu hình lỗi. Bộ giải nạp lại cả hai.
+    result = load(str(folder), config_path, with_constraints=False)
     for message in result.messages:
         issue = parsed.loader_message(message)
         render = {"error": st.error, "warning": st.warning, "info": st.info}

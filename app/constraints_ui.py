@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from copy import deepcopy
+from pathlib import Path
 
 import streamlit as st
 
@@ -31,8 +33,14 @@ def _key(prefix: str, folder: str) -> str:
     return f"{prefix}_{hashlib.md5(str(folder).encode('utf-8')).hexdigest()[:8]}"
 
 
-def _save(folder: str, document: dict) -> None:
+def _save(folder, document, instance, problem, editor=None):
+    messages = []
+    if parse_constraints(document, instance, problem, messages) is None:
+        _show_messages(messages)
+        st.stop()
     write_document(folder, document)
+    if editor:
+        st.session_state.pop(editor, None)
     st.rerun()
 
 
@@ -90,7 +98,12 @@ def _target_widget(template: str, instance, problem: str, k: str, allow_star=Tru
     every = False
     if allow_star and kind in STAR_TYPES:
         every = st.toggle(f"Tất cả {TARGET_LABELS[kind]}", key=f"{k}_tall")
-    ids = [] if every else _pick(f"Chọn {TARGET_LABELS[kind]}", _options(kind, instance, problem), f"{k}_tids_{kind}")
+    options = _options(kind, instance, problem)
+    id_key = f"{k}_tids_{kind}"
+    for code in st.session_state.get(id_key, []):
+        if code not in options and kind == "lecturer" and code in instance.lecturers:
+            options[code] = f"{code} – không coi thi"
+    ids = [] if every else _pick(f"Chọn {TARGET_LABELS[kind]}", options, id_key)
     return {"type": kind, "ids": "*" if every else ids}, kind
 
 
@@ -112,10 +125,75 @@ def _slots_widget(instance, problem: str, k: str, single=False):
     return [{day_key: d, "period": period} for d in chosen]
 
 
-def _form(instance, problem: str, existing_ids, k: str):
+def _edit_slots(instance, problem, k, items, fixed):
+    """Giữ từng tổ hợp ngày và ca, kể cả nhiều ngày có các ca khác nhau."""
+    dates = _day_options(instance, problem)
+    days = {("weekday", i): WEEKDAY_NAMES[i] for i in range(2, 8)}
+    if problem == "A":
+        days = {("date", d): name for d, name in dates.items()}
+        if not fixed:
+            days.update({("weekday", i): WEEKDAY_NAMES[i] for i in range(2, 9)})
+    if not fixed:
+        days = {("all", None): "Mọi ngày", **days}
+    count = st.number_input("Số khung giờ", 1, max(len(items), len(instance.slots)),
+                            value=len(items), key=k+"_count")
+    slots = []
+    for i in range(count):
+        item = items[i] if i < len(items) else {}
+        field = "date" if item.get("date") else "weekday" if item.get("weekday") else "all"
+        current = (field, item.get(field))
+        if current not in days and current[1] is not None:
+            days[current] = str(current[1])
+        cols = st.columns(2)
+        options = list(days)
+        field, day = cols[0].selectbox(f"Ngày / thứ {i+1}", options, format_func=days.get,
+                                        index=options.index(current) if current in days else 0, key=f"{k}_d{i}")
+        period = item.get("period")
+        old = period if isinstance(period, list) else [period] if period else []
+        if fixed:
+            value = cols[1].selectbox(f"Ca {i+1}", [1, 2, 3, 4], index=(old or [1])[0]-1, key=f"{k}_p{i}")
+        else:
+            selected = cols[1].multiselect(f"Ca {i+1}", [1, 2, 3, 4], default=old,
+                                            placeholder="Cả ngày", key=f"{k}_p{i}")
+            value = selected[0] if len(selected) == 1 else selected or None
+        slot = {field: day} if day is not None else {}
+        if value is not None or "period" in item:
+            slot["period"] = value
+        slots.append(slot)
+    return slots
+
+
+def _seed_editor(k, raw):
+    p = raw["params"]
+    target = p.get("target", {})
+    ids = target.get("ids", [])
+    ids = [ids] if isinstance(ids, str) and ids != "*" else ids
+    t = raw["template"]
+    initial = {"mode": raw["mode"], "note": raw.get("note", ""),
+               "weight_"+t: raw.get("weight", TEMPLATES[t].default_weight) if raw["mode"] == "soft"
+               else TEMPLATES[t].default_weight}
+    if t == "U03":
+        initial.update(unit=ids[0], rooms=p.get("rooms", []))
+    elif t == "U04":
+        initial.update(before=p["before"], after=p["after"], mindays=p.get("min_days", 0))
+    else:
+        initial.update(ttype=target["type"], tall=ids == "*")
+        if ids != "*":
+            initial["tids_"+target["type"]] = ids
+        if t == "U09":
+            initial.update(allowrooms=p.get("rooms", []), allowbuild=p.get("buildings", []))
+        for key in ("max_days", "max_per_day"):
+            if key in p:
+                initial[key] = p[key]
+    for key, value in initial.items():
+        st.session_state[f"{k}_{key}"] = value
+
+
+def _form(instance, problem: str, existing_ids, k: str, editing=None):
     """Biểu mẫu thêm ràng buộc; trả về bản thô (chưa kiểm tra) hoặc None nếu chưa đủ thông tin."""
     codes = [c for c, t in TEMPLATES.items() if problem in t.problems]
-    template = st.selectbox("Mẫu", codes, format_func=lambda c: f"{c} – {TEMPLATES[c].name}", key=f"{k}_template")
+    template = editing["template"] if editing else st.selectbox(
+        "Mẫu", codes, format_func=lambda c: f"{c} – {TEMPLATES[c].name}", key=f"{k}_template")
     st.caption(TEMPLATES[template].help)
     params: dict = {}
     ready = True
@@ -124,14 +202,16 @@ def _form(instance, problem: str, existing_ids, k: str):
         if kind == "lecturer" and problem == "A":
             st.caption("Với giảng viên: chọn Cứng cho **ca bận** (loại khỏi lựa chọn), Mềm cho **ca muốn tránh** "
                        "(vẫn dùng được nếu cần).")
-        params["slots"] = _slots_widget(instance, problem, k)
+        params["slots"] = (_edit_slots(instance, problem, k, editing["params"]["slots"], False)
+                           if editing else _slots_widget(instance, problem, k))
         ready = bool(params["slots"])
     elif template == "U03":
         unit_kind = "course" if problem == "A" else "class"
         unit = _pick("Môn" if problem == "A" else "Lớp", _options(unit_kind, instance, problem), f"{k}_unit",
                      multi=False)
         params["target"] = {"type": unit_kind, "ids": [unit] if unit else []}
-        params["slots"] = _slots_widget(instance, problem, k, single=True)
+        params["slots"] = (_edit_slots(instance, problem, k, editing["params"]["slots"], True)
+                           if editing else _slots_widget(instance, problem, k, single=True))
         rooms = _pick("Phòng (tùy chọn)", _options("room", instance, problem), f"{k}_rooms")
         if rooms:
             params["rooms"] = rooms
@@ -141,7 +221,7 @@ def _form(instance, problem: str, existing_ids, k: str):
         cols = st.columns([2, 2, 1])
         params["before"] = _pick("Môn thi trước", options, f"{k}_before", multi=False, container=cols[0])
         params["after"] = _pick("Môn thi sau", options, f"{k}_after", multi=False, container=cols[1])
-        params["min_days"] = int(cols[2].number_input("Cách nhau ít nhất (ngày)", 0, 60, 1, key=f"{k}_mindays"))
+        params["min_days"] = int(cols[2].number_input("Cách nhau ít nhất (ngày)", 0, 366, 1, key=f"{k}_mindays"))
     elif template in ("U05", "U06"):
         params["target"], _ = _target_widget(template, instance, problem, k, allow_star=False)
         ready = len(params["target"]["ids"]) >= 2
@@ -149,7 +229,7 @@ def _form(instance, problem: str, existing_ids, k: str):
         params["target"], _ = _target_widget(template, instance, problem, k)
         name = "max_per_day" if template == "U07" else "max_days"
         label = "Số ca tối đa mỗi ngày" if template == "U07" else "Số ngày tối đa"
-        params[name] = int(st.number_input(label, 1, 20, 2, key=f"{k}_{name}"))
+        params[name] = int(st.number_input(label, 1, 2**53 - 1, 2, key=f"{k}_{name}"))
     elif template == "U09":
         params["target"], _ = _target_widget(template, instance, problem, k)
         cols = st.columns(2)
@@ -172,11 +252,13 @@ def _form(instance, problem: str, existing_ids, k: str):
                              horizontal=True)
     weight = None
     if mode == "soft":
-        weight = int(cols[1].number_input("Trọng số", 0, 100000, TEMPLATES[template].default_weight,
+        weight = int(cols[1].number_input("Trọng số", 0, 2**53 - 1, TEMPLATES[template].default_weight,
                                           key=f"{k}_weight_{template}"))
     cols = st.columns([1, 3])
-    raw = {"id": cols[0].text_input("Mã ràng buộc (id)", _next_id(existing_ids), key=f"{k}_id_{len(existing_ids)}"),
-           "template": template, "enabled": True, "mode": mode, "params": params}
+    cid = editing["id"] if editing else cols[0].text_input("Mã ràng buộc (id)", _next_id(existing_ids),
+                                                            key=f"{k}_id_{len(existing_ids)}")
+    raw = {"id": cid, "template": template, "enabled": (editing or {}).get("enabled", True),
+           "mode": mode, "params": params}
     if weight is not None:
         raw["weight"] = weight
     note = cols[1].text_input("Ghi chú (tùy chọn)", key=f"{k}_note")
@@ -212,7 +294,7 @@ def _table(document: dict, problem: str) -> list[dict]:
     return rows
 
 
-def _conflict_actions(folder: str, document: dict, last_result, k: str) -> None:
+def _conflict_actions(folder, document, last_result, k, instance, problem) -> None:
     """Sau lần chạy vô nghiệm có X01: tắt hoặc chuyển sang mềm các ràng buộc xung đột."""
     if not isinstance(last_result, dict):
         return
@@ -220,24 +302,35 @@ def _conflict_actions(folder: str, document: dict, last_result, k: str) -> None:
     for m in last_result.get("messages") or []:
         if m.get("code") == "X01" and isinstance(m.get("refs"), dict):
             ids = list(m["refs"].get("constraint_ids") or [])
+    if ids and last_result.get("meta", {}).get("constraints", {}).get("constraints") != document["constraints"]:
+        st.info("Quy tắc đã thay đổi. Hãy chạy lại để cập nhật chẩn đoán.")
+        return
     still = {raw.get("id") for raw in document["constraints"]
              if isinstance(raw, dict) and raw.get("enabled", True) and raw.get("mode") == "hard"}
     ids = [i for i in ids if i in still]
     if not ids:
         return
-    st.warning(f"Lần chạy trước không xếp được lịch vì xung đột giữa: {', '.join(ids)}.")
+    if len(ids) == 1:
+        st.warning(f"Ràng buộc {ids[0]} xung đột với dữ liệu hoặc quy tắc chung.")
+    else:
+        st.warning(f"Lần chạy trước không xếp được lịch vì xung đột giữa: {', '.join(ids)}.")
+    if any(m.get("code") == "X03" for m in last_result.get("messages", [])):
+        st.info("Kết quả tạm thời. Chưa thu hẹp xong nhóm xung đột.")
+    ids = st.multiselect("Chọn mã cần xử lý", ids, default=ids, key=f"{k}_conflict_{','.join(ids)}")
+    if not ids:
+        return
     cols = st.columns(2)
     if cols[0].button("Tắt các ràng buộc này", key=f"{k}_x_off"):
         for raw in document["constraints"]:
             if raw.get("id") in ids:
                 raw["enabled"] = False
-        _save(folder, document)
+        _save(folder, document, instance, problem)
     if cols[1].button("Chuyển các ràng buộc này sang mềm", key=f"{k}_x_soft"):
         for raw in document["constraints"]:
             if raw.get("id") in ids and not TEMPLATES.get(raw.get("template"), TEMPLATES["U01"]).soft_only:
                 raw["mode"] = "soft"
                 raw.setdefault("weight", TEMPLATES[raw["template"]].default_weight)
-        _save(folder, document)
+        _save(folder, document, instance, problem)
 
 
 def _summary(document: dict) -> str:
@@ -247,7 +340,7 @@ def _summary(document: dict) -> str:
 
 
 def constraints_section(folder, problem: str, prefix: str, config_path=None, last_result=None,
-                        solver: str = "cp-sat") -> None:
+                        solver: str = "cp-sat") -> bool:
     """Phần "Ràng buộc bổ sung" của một bộ dữ liệu (đặt trước nút xếp lịch).
 
     Bên trong chia tab: Danh sách, Nhập bằng câu, Biểu mẫu, Ca bận giảng viên, Nhập/xuất. Bên dưới khối (ngay trên
@@ -255,6 +348,7 @@ def constraints_section(folder, problem: str, prefix: str, config_path=None, las
     folder = str(folder)
     k = _key(prefix, folder)
     document = read_document(folder)
+    path = Path(folder) / "constraints.json"
     count = sum(1 for raw in document["constraints"] if isinstance(raw, dict))
     with st.expander(f"Ràng buộc bổ sung ({count})", expanded=count > 0):
         st.caption("Quy định riêng của đơn vị, chọn từ danh mục mẫu U01–U10. Lưu ngay vào constraints.json "
@@ -262,21 +356,23 @@ def constraints_section(folder, problem: str, prefix: str, config_path=None, las
         base = _load_base(folder, problem, config_path)
         if not base.ok:
             st.caption("Hãy sửa lỗi dữ liệu trước khi khai báo ràng buộc bổ sung.")
-            return
+            return False
         instance = base.instance
-        if count and solver != "cp-sat":
+        from src.custom_constraints import load_constraints
+        messages = []
+        parsed = load_constraints(folder, instance, problem, messages)
+        _show_messages([m for m in messages if m.level in ("error", "warning")])
+        if parsed is None:
+            st.error("Tệp ràng buộc có lỗi. Sửa hoặc xóa mục lỗi trước khi xếp lịch.")
+            _repair(folder, path, document, instance, problem, k)
+            return False
+        if any(c.enabled for c in parsed) and solver != "cp-sat":
             st.warning("Bộ giải đang chọn chưa hỗ trợ ràng buộc bổ sung: các ràng buộc chỉ được kiểm tra sau khi xếp.")
-        _conflict_actions(folder, document, last_result, k)
-        if count:
-            messages: list = []
-            parse_constraints(document, instance, problem, messages)
-            if any(m.level == "error" for m in messages):
-                st.error("Tệp ràng buộc có lỗi, chưa xếp lịch được cho tới khi sửa hoặc xóa ràng buộc lỗi.")
-            _show_messages([m for m in messages if m.level in ("error", "warning")])
+        _conflict_actions(folder, document, last_result, k, instance, problem)
         ids = [raw.get("id") for raw in document["constraints"] if isinstance(raw, dict)]
         tabs = st.tabs([f"Danh sách ({count})", "Nhập bằng câu", "Biểu mẫu", "Ca bận giảng viên", "Nhập/xuất"])
         with tabs[0]:
-            _list_tab(folder, document, problem, ids, k)
+            _list_tab(folder, document, problem, ids, k, instance)
         with tabs[1]:
             _nl_section(folder, document, instance, problem, ids, k)
         with tabs[2]:
@@ -287,17 +383,20 @@ def constraints_section(folder, problem: str, prefix: str, config_path=None, las
                     _show_messages(messages)
                 else:
                     document["constraints"].append(raw)
-                    _save(folder, document)
+                    _save(folder, document, instance, problem)
         with tabs[3]:
             _busy_avoid(folder, document, instance, problem, ids, k)
         with tabs[4]:
             _import_export(folder, document, instance, problem, k)
+            _profiles(folder, document, instance, problem, k)
     if count:
         note = "" if solver == "cp-sat" else " (chỉ kiểm tra sau khi xếp, bộ giải này không áp dụng)"
         st.caption(f"Lần xếp lịch tới dùng ràng buộc bổ sung: {_summary(document)}{note}.")
 
+    return True
 
-def _list_tab(folder: str, document: dict, problem: str, ids, k: str) -> None:
+
+def _list_tab(folder, document, problem, ids, k, instance):
     if not ids:
         st.caption("Chưa có ràng buộc nào. Thêm bằng câu tiếng Việt, biểu mẫu, hoặc nhập ca bận của giảng viên.")
         return
@@ -307,37 +406,107 @@ def _list_tab(folder: str, document: dict, problem: str, ids, k: str) -> None:
     raw = next((r for r in document["constraints"] if isinstance(r, dict) and r.get("id") == chosen), None)
     if raw is None:
         return
+    editor = f"{k}_editing"
+    token = hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()[:12]
+    edit_key = f"{k}_edit_{token}"
+    if st.session_state.get(editor) != token and st.button("Sửa chi tiết", key=f"{k}_open_editor"):
+        st.session_state[editor] = token
+        _seed_editor(edit_key, raw)
+    if st.session_state.get(editor) == token:
+        st.markdown(f"**Sửa {chosen} · {raw['template']}**")
+        updated = _form(instance, problem, ids, edit_key, editing=raw)
+        left, right = st.columns(2)
+        if right.button("Hủy chỉnh sửa", key=edit_key+"_cancel"):
+            st.session_state.pop(editor, None)
+            st.rerun()
+        if left.button("Lưu chỉnh sửa", key=edit_key+"_save", disabled=updated is None):
+            changed = deepcopy(document)
+            changed["constraints"][ids.index(chosen)] = updated
+            _save(folder, changed, instance, problem, editor=editor)
+        return
+    st.session_state.pop(editor, None)
     if cols[1].button("Tắt" if raw.get("enabled", True) else "Bật", key=f"{k}_toggle", width="stretch"):
         raw["enabled"] = not raw.get("enabled", True)
-        _save(folder, document)
+        _save(folder, document, instance, problem)
     soft_only = TEMPLATES.get(raw.get("template"), TEMPLATES["U01"]).soft_only
     if not soft_only and cols[2].button("Chuyển sang " + ("mềm" if raw.get("mode") == "hard" else "cứng"),
                                         key=f"{k}_mode_switch", width="stretch"):
         raw["mode"] = "soft" if raw.get("mode") == "hard" else "hard"
         if raw["mode"] == "soft":
             raw.setdefault("weight", TEMPLATES[raw["template"]].default_weight)
-        _save(folder, document)
+        _save(folder, document, instance, problem)
     if cols[3].button("Xóa", key=f"{k}_delete", width="stretch"):
         document["constraints"] = [r for r in document["constraints"] if r is not raw]
-        _save(folder, document)
+        _save(folder, document, instance, problem)
     if raw.get("mode") == "soft" and raw.get("template") in TEMPLATES:
         current = raw.get("weight", TEMPLATES[raw["template"]].default_weight)
         current = current if isinstance(current, int) and current >= 0 else 0
-        weight = cols[4].number_input("Trọng số", 0, 100000, current, key=f"{k}_w_{chosen}")
+        weight = cols[4].number_input("Trọng số", 0, 2**53 - 1, current, key=f"{k}_w_{token}")
         if weight != current:
             raw["weight"] = int(weight)
-            _save(folder, document)
+            _save(folder, document, instance, problem)
 
 
-def _import_export(folder: str, document: dict, instance, problem: str, k: str) -> None:
-    st.download_button("Tải constraints.json", json.dumps(document, ensure_ascii=False, indent=2),
-                       file_name="constraints.json", mime="application/json", key=f"{k}_export")
+def _repair(folder, path, document, instance, problem, k):
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        st.error(f"Không đọc được tệp để sửa. {exc}")
+        return
+    k += hashlib.sha256(raw).hexdigest()[:12]
+    st.download_button("Tải bản gốc trước khi sửa", raw, file_name="constraints.json", key=k+"_backup")
+    items = document["constraints"]
+    if items:
+        index = st.selectbox("Mục cần xóa", range(len(items)), key=k+"_bad",
+                             format_func=lambda i: f"{i+1}. {str(items[i])[:100]}")
+        if st.button("Xóa", key=k+"_remove"):
+            del items[index]
+            # Cho phép lần lượt loại bỏ nhiều dòng lỗi.
+            write_document(folder, document)
+            st.rerun()
+    text = st.text_area("Sửa nội dung constraints.json", raw.decode("utf-8-sig", errors="replace"),
+                        height=220, key=k+"_repair")
+    if st.button("Kiểm tra và lưu", key=k+"_apply"):
+        try:
+            corrected = json.loads(text)
+        except (ValueError, RecursionError) as exc:
+            st.error(f"JSON không hợp lệ. {exc}")
+        else:
+            _save(folder, corrected, instance, problem)
+    _import_export(folder, document, instance, problem, k, export=False)
+
+
+def _profiles(folder, document, instance, problem, k):
+    st.markdown("**Bộ quy định dùng lại**")
+    st.caption("Lưu theo bài trong phiên hiện tại. Tải JSON để dùng sau khi đóng phiên.")
+    library = st.session_state.setdefault("profiles_"+problem, {})
+    name = st.text_input("Tên bộ quy định", key=k+"_profile_name", max_chars=80).strip()
+    if st.button("Lưu bộ quy định", key=k+"_store", disabled=not name or not document["constraints"]):
+        if name in library:
+            st.warning("Tên đã có. Hãy đặt tên khác để giữ bản cũ.")
+        else:
+            library[name] = deepcopy(document)
+    if library:
+        selected = st.selectbox("Bộ quy định đã lưu", list(library), key=k+"_profile")
+        profile = library[selected]
+        st.dataframe(_table(profile, problem), hide_index=True)
+        if st.button("Thay danh sách hiện tại bằng bộ này", key=k+"_restore"):
+            _save(folder, deepcopy(profile), instance, problem)
+        if st.button("Xóa khỏi thư viện", key=k+"_forget"):
+            del library[selected]
+            st.rerun()
+
+
+def _import_export(folder: str, document: dict, instance, problem: str, k: str, export=True) -> None:
+    if export:
+        st.download_button("Tải constraints.json", json.dumps(document, ensure_ascii=False, indent=2),
+                           file_name="constraints.json", mime="application/json", key=f"{k}_export")
     uploaded = st.file_uploader("Nhập constraints.json (thay toàn bộ danh sách hiện có)", type=["json"],
                                 key=f"{k}_import")
     if uploaded is not None and st.button("Thay bằng tệp đã chọn", key=f"{k}_import_go"):
         try:
             data = json.loads(uploaded.getvalue().decode("utf-8-sig"))
-        except (UnicodeError, json.JSONDecodeError) as e:
+        except (ValueError, RecursionError) as e:
             st.error(f"Tệp không đúng JSON: {e}")
         else:
             messages = []
@@ -345,7 +514,7 @@ def _import_export(folder: str, document: dict, instance, problem: str, k: str) 
                 st.error("Tệp có lỗi, chưa nhập.")
                 _show_messages([m for m in messages if m.level == "error"])
             else:
-                _save(folder, data if isinstance(data, dict) else {"version": 1, "constraints": data})
+                _save(folder, data if isinstance(data, dict) else {"version": 1, "constraints": data}, instance, problem)
 
 
 def _busy_avoid(folder: str, document: dict, instance, problem: str, ids, k: str) -> None:
@@ -359,7 +528,7 @@ def _busy_avoid(folder: str, document: dict, instance, problem: str, ids, k: str
         return
     cols = st.columns([3, 1])
     g = _pick("Giảng viên", lecturers, f"{k}_ba_lec", multi=False, container=cols[0])
-    weight = cols[1].number_input("Trọng số ca muốn tránh", 0, 100000, TEMPLATES["U01"].default_weight,
+    weight = cols[1].number_input("Trọng số ca muốn tránh", 0, 2**53 - 1, TEMPLATES["U01"].default_weight,
                                   key=f"{k}_ba_weight")
     slots = {}
     for t in sorted(instance.slots):
@@ -392,7 +561,7 @@ def _busy_avoid(folder: str, document: dict, instance, problem: str, ids, k: str
         new.append(raw)
         taken.append(raw["id"])
     document["constraints"].extend(new)
-    _save(folder, document)
+    _save(folder, document, instance, problem)
 
 
 def _example(instance, problem: str) -> str:
@@ -458,7 +627,7 @@ def _nl_section(folder: str, document: dict, instance, problem: str, ids, k: str
             return
         document["constraints"].append(raw)
         st.session_state.pop(state_key, None)
-        _save(folder, document)
+        _save(folder, document, instance, problem)
     if cols[1].button("Bỏ đề xuất", key=f"{k}_nl_drop"):
         st.session_state.pop(state_key, None)
         st.rerun()
@@ -470,9 +639,20 @@ def results_section(table: dict) -> None:
     if not rows:
         return
     st.subheader("Ràng buộc bổ sung")
+    hard = sum(r["violations"] or 0 for r in rows if r["enabled"] and r["mode"] == "hard")
+    cost = sum(r["penalty"] or 0 for r in rows if r["enabled"] and r["mode"] == "soft")
+    st.caption(f"Vi phạm cứng bổ sung: {hard} · Điểm phạt mềm bổ sung: {cost}")
     st.dataframe([{"Mã": r["id"], "Mẫu": r["template"], "Mô tả": r["description"],
                    "Loại": "cứng" if r["mode"] == "hard" else "mềm",
                    "Kết quả": "tắt" if not r["enabled"] else "chưa có lịch" if r["violations"] is None
                    else "thỏa" if r["satisfied"] else f"vi phạm {r['violations']} lần",
                    "Điểm phạt": r["penalty"], "Chi tiết": "; ".join(r.get("details") or [])}
                   for r in rows], hide_index=True, width="stretch")
+    failed = {r["id"]: r for r in rows if r["enabled"] and r["violations"]}
+    if failed:
+        problem = table["meta"]["problem"]
+        chosen = st.selectbox("Chi tiết vi phạm", list(failed), key=f"violations_{problem}")
+        st.write(failed[chosen]["description"])
+        for detail in failed[chosen]["details"]:
+            st.text(detail)
+        st.caption("Hiển thị tối đa 20 mô tả. Một mô tả có thể gồm nhiều lượt vi phạm.")

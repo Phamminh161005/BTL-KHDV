@@ -421,7 +421,7 @@ def page_input():
     config_path = str(CONFIGS_DIR / "default.json")
     if not os.path.exists(config_path):
         config_path = None
-    load_result = excel_result or load_instance(data_dir, config_path)
+    load_result = excel_result or load_instance(data_dir, config_path, with_constraints=False)
 
     if excel_result is None:
         _show_messages_from_load(load_result.messages)
@@ -456,7 +456,7 @@ def page_input():
     # Bước 4c: Ràng buộc bổ sung (CT1, CT4), lưu vào constraints.json của bộ dữ liệu
     from app.constraints_ui import constraints_section
     last = st.session_state.get("schedule_result") if st.session_state.get("run_data_dir") == data_dir else None
-    constraints_section(data_dir, "A", "cc_a", config_path=config_path, last_result=last, solver=solver)
+    rules_valid = constraints_section(data_dir, "A", "cc_a", config_path=config_path, last_result=last, solver=solver)
 
     # Bước 5: Nút xếp lịch
     # Bật forbid_own_course mà thiếu teaching.csv thì bộ đọc dữ liệu sẽ báo lỗi D11 khi chạy: chặn ngay từ đây.
@@ -464,7 +464,7 @@ def page_input():
     if missing_teaching:
         st.error("Đã bật forbid_own_course nhưng bộ dữ liệu không có teaching.csv (lỗi D11). "
                  "Hãy bổ sung teaching.csv hoặc tắt tùy chọn này.")
-    can_run = load_result.ok and config_valid and not missing_teaching
+    can_run = rules_valid and load_result.ok and config_valid and not missing_teaching
     run_clicked = st.button("Xếp lịch", disabled=not can_run, type="primary")
 
     if not config_valid:
@@ -633,7 +633,33 @@ def page_view():
             raise ValueError("messages và violations phải là mảng.")
         if any(not isinstance(item, dict) for key in ("messages", "violations") for item in schedule.get(key, [])):
             raise ValueError("Mỗi thông báo và vi phạm phải là một đối tượng.")
-    except (OSError, UnicodeError, ValueError) as exc:
+        meta = schedule.get("meta") or {}
+        if ("constraints" in meta or schedule.get("custom_constraints")) and schedule["status"] in ("OPTIMAL", "FEASIBLE"):
+            from src.saved_constraints import recheck
+            name = meta.get("dataset")
+            if name in _available_datasets():
+                folder = DATA_DIR / name
+            elif name == "upload_excel" and "excel_A" in st.session_state:
+                folder = st.session_state["excel_A"][2]
+            elif st.session_state.get("upload_dir") and name == Path(st.session_state["upload_dir"]).name:
+                folder = Path(st.session_state["upload_dir"])
+            else:
+                raise ValueError("Cần mở đúng bộ dữ liệu gốc để kiểm tra lịch có ràng buộc bổ sung.")
+            if meta.get("problem") != "A" or not isinstance(meta.get("config"), dict):
+                raise ValueError("Thiếu cấu hình gốc của bài A.")
+            config_file = _write_temp_config(meta["config"])
+            try:
+                loaded = load_instance(str(folder), config_file, with_constraints=False)
+            finally:
+                os.unlink(config_file)
+            if not loaded.ok:
+                raise ValueError("Không đọc được dữ liệu gốc của lịch.")
+            errors = recheck(loaded.instance, schedule, "A")
+            if errors:
+                st.error("Lịch vi phạm ràng buộc cứng của lần chạy đã lưu.")
+                st.dataframe(errors, hide_index=True)
+                return
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError) as exc:
         st.error(f"Không đọc được file kết quả: {exc}")
         return
 
