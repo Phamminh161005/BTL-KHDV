@@ -78,6 +78,27 @@ def test_lns_valid_and_not_worse_than_greedy(name):
     assert result.solve_time_sec <= 25 + 5
 
 
+def test_lns_retries_unknown_with_original_deadline(monkeypatch):
+    import time
+    from src import exam_solver, lns
+    from src.instance import SolveResult
+
+    loaded = load_instance(os.path.join(ROOT, "data", "toy"))
+    monkeypatch.setattr("src.baseline.solve", lambda *a, **kw: SolveResult("UNKNOWN", 0))
+    monkeypatch.setattr(exam_solver, "_solve_two_phase", lambda *a, **kw: SolveResult("UNKNOWN", 0))
+    start = time.monotonic()
+    deadline = start + 8
+    calls = []
+
+    def retry(instance, config, **kwargs):
+        calls.append((config["strategy"], kwargs["_deadline"]))
+        return SolveResult("UNKNOWN", 0)
+
+    monkeypatch.setattr(exam_solver, "solve", retry)
+    result = lns.solve_lns(loaded.instance, loaded.config, started_at=start, deadline=deadline)
+    assert calls == [("single", deadline)] and result.status == "UNKNOWN"
+
+
 def test_lns_strategy_in_config(tmp_path):
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"strategy": "lns"}), encoding="utf-8")

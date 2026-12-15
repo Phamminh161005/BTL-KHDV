@@ -103,7 +103,24 @@ def validate_b(instance: InstanceB, timetable: dict) -> list[dict]:
             if len(sids) > 1:
                 add("B-H7", f"Nhóm {group_id} có {len(sids)} buổi bắt buộc {_when(slot)}: {', '.join(sids)}",
                     group_id=group_id, session_ids=sids)
+    out += custom_violations_b(instance, timetable)
     return out
+
+
+def custom_checks_b(instance: InstanceB, timetable: dict) -> dict:
+    """Kết quả kiểm tra từng ràng buộc bổ sung (src/custom_constraints.py) trên lịch trong timetable.json."""
+    from src.custom_constraints import active, evaluate, placements_from_sessions_b
+    placements, duties = placements_from_sessions_b(instance, timetable.get("sessions") or [])
+    return evaluate(active(instance), placements, duties, "B", instance.slots)
+
+
+def custom_violations_b(instance: InstanceB, timetable: dict) -> list[dict]:
+    """Vi phạm ràng buộc bổ sung cứng, mã là "id (mẫu)"."""
+    from src.custom_constraints import active, violations
+    custom = active(instance)
+    if not custom:
+        return []
+    return violations(custom, custom_checks_b(instance, timetable), "B")
 
 
 def compute_penalties_b(instance: InstanceB, timetable: dict, rho: float) -> dict[str, int]:

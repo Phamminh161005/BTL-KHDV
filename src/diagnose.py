@@ -27,7 +27,8 @@ def _feasible(instance: Instance, config: dict, relax, seconds: float) -> str:
     """Trả về "yes", "no" hoặc "unknown" (hết giờ mà chưa kết luận)."""
     from src.exam_solver import solve
     cfg = dict(config, strategy="single", time_limit_sec=seconds)
-    result = solve(instance, cfg, relax=frozenset(relax), optimize=False)
+    # Bỏ ràng buộc bổ sung: phần này chỉ chẩn đoán dữ liệu và ràng buộc chung (ràng buộc bổ sung: src/custom_diagnose.py)
+    result = solve(instance, cfg, relax=frozenset(relax), optimize=False, custom_ids=frozenset())
     if result.status in ("OPTIMAL", "FEASIBLE"):
         return "yes"
     return "no" if result.status == "INFEASIBLE" else "unknown"
@@ -40,10 +41,23 @@ def diagnose(instance: Instance, config: dict, time_limit: float | None = None) 
     """
     seconds = time_limit if time_limit is not None else min(DEFAULT_TIME_LIMIT, float(config["time_limit_sec"]))
     started = time.monotonic()
+    deadline = started + min(60, 6 * seconds)
     messages: list[Message] = []
+    # Có ràng buộc bổ sung cứng: trước hết tìm tập ràng buộc bổ sung gây xung đột (X01–X03).
+    from src.custom_diagnose import diagnose_custom
+    from src.exam_solver import solve as solve_full
+    custom_messages, found = diagnose_custom(instance, config, solve_full, "A", seconds)
+    messages += custom_messages
+    if found or any(m.code == "X03" for m in custom_messages):
+        messages.append(Message("N05", "info", f"Chẩn đoán xong trong {time.monotonic() - started:.1f} giây."))
+        return messages
     causes = []
     for group, label, hint in GROUPS:
-        verdict = _feasible(instance, config, {group}, seconds)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            messages.append(Message("N04", "info", "Hết thời gian chẩn đoán, kết quả chỉ là tạm thời."))
+            return messages
+        verdict = _feasible(instance, config, {group}, min(seconds, remaining))
         if verdict == "yes":
             causes.append(group)
             messages.append(Message("N01", "warning",
@@ -52,7 +66,11 @@ def diagnose(instance: Instance, config: dict, time_limit: float | None = None) 
             messages.append(Message("N04", "info",
                                     f"Chẩn đoán: lần thử bỏ nhóm {label} hết {seconds:g} giây mà chưa kết luận được."))
     if not causes and not any(m.code == "N04" for m in messages):
-        verdict = _feasible(instance, config, {g for g, _, _ in GROUPS}, seconds)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            messages.append(Message("N04", "info", "Hết thời gian chẩn đoán, kết quả chỉ là tạm thời."))
+            return messages
+        verdict = _feasible(instance, config, {g for g, _, _ in GROUPS}, min(seconds, remaining))
         if verdict == "yes":
             messages.append(Message("N02", "warning",
                                     "Chẩn đoán: không nhóm nào riêng lẻ gây vô nghiệm, nhưng bỏ cả ba nhóm (giám thị, "

@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 import streamlit as st
 from openpyxl import Workbook
+from app.excel_import import excel_input
 
 from experiments.update_report import QUALITY_RATIO, SLA_SECONDS, resch_quality_ok, resch_time_ok
 from app.heatmap import show_heatmap
@@ -136,9 +137,16 @@ def room_rows(sittings):
     ]
 
 
-def export_excel(sittings):
+def export_excel(sittings, simulated_proctors=None):
     workbook = Workbook()
     workbook.remove(workbook.active)
+    if simulated_proctors:
+        notice = workbook.create_sheet("Dữ liệu mô phỏng")
+        notice.column_dimensions["A"].width = 95
+        notice.append(["Chỉ dùng thử nghiệm. Các mã sau là giám thị mô phỏng, cần thay trước khi sử dụng."])
+        for code in simulated_proctors:
+            notice.append([code])
+            notice.cell(notice.max_row, 1).data_type = "s"
     summary = room_rows(sittings)
     students = [
         {**row, "Mã sinh viên": student}
@@ -361,12 +369,13 @@ def page_input():
     st.subheader("Chọn dữ liệu")
     source = st.radio(
         "Nguồn dữ liệu",
-        ["Bộ dữ liệu có sẵn", "Tải lên file CSV"],
+        ["Bộ dữ liệu có sẵn", "Tải lên file CSV", "Tải tệp Excel"],
         horizontal=True,
     )
 
     data_dir = None
     dataset_name = None
+    excel_result = None
 
     if source == "Bộ dữ liệu có sẵn":
         datasets = _available_datasets()
@@ -377,7 +386,7 @@ def page_input():
                                     index=datasets.index("toy") if "toy" in datasets else 0)
         if dataset_name:
             data_dir = str(DATA_DIR / dataset_name)
-    else:
+    elif source == "Tải lên file CSV":
         uploaded_files = st.file_uploader(
             "Chọn các file CSV",
             type=["csv"],
@@ -390,6 +399,12 @@ def page_input():
         else:
             st.info(f"Vui lòng tải lên ít nhất các file: {', '.join(REQUIRED_CSV)}")
             return
+    else:
+        selected = excel_input("A", DATA_DIR, str(CONFIGS_DIR / "default.json"))
+        if selected is None:
+            return
+        folder, excel_result = selected
+        data_dir, dataset_name = str(folder), folder.name
 
     if data_dir is None:
         return
@@ -400,9 +415,10 @@ def page_input():
     config_path = str(CONFIGS_DIR / "default.json")
     if not os.path.exists(config_path):
         config_path = None
-    load_result = load_instance(data_dir, config_path)
+    load_result = excel_result or load_instance(data_dir, config_path, with_constraints=False)
 
-    _show_messages_from_load(load_result.messages)
+    if excel_result is None:
+        _show_messages_from_load(load_result.messages)
 
     has_error = any(m.level == "error" for m in load_result.messages)
     if has_error:
@@ -431,16 +447,22 @@ def page_input():
     if solver == "pulp":
         cfg = dict(cfg, strategy="single", seeds=None, warm_start=None)
 
+    # Bước 4c: Ràng buộc bổ sung (CT1, CT4), lưu vào constraints.json của bộ dữ liệu
+    from app.constraints_ui import constraints_section
+    last = st.session_state.get("schedule_result") if st.session_state.get("run_data_dir") == data_dir else None
+    rules_valid = constraints_section(data_dir, "A", "cc_a", config_path=config_path, last_result=last, solver=solver)
+
     # Bước 5: Nút xếp lịch
     # Bật forbid_own_course mà thiếu teaching.csv thì bộ đọc dữ liệu sẽ báo lỗi D11 khi chạy: chặn ngay từ đây.
     missing_teaching = cfg["forbid_own_course"] and not os.path.exists(os.path.join(data_dir, "teaching.csv"))
     if missing_teaching:
         st.error("Đã bật forbid_own_course nhưng bộ dữ liệu không có teaching.csv (lỗi D11). "
                  "Hãy bổ sung teaching.csv hoặc tắt tùy chọn này.")
-    can_run = load_result.ok and config_valid and not missing_teaching
+    can_run = rules_valid and load_result.ok and config_valid and not missing_teaching
     run_clicked = st.button("Xếp lịch", disabled=not can_run, type="primary")
     comparison = comparison_controls(data_dir, cfg, defaults, problem="A", solver=solver,
-                                     output_dir=OUTPUT_DIR / dataset_name / "objectives_a", enabled=can_run)
+                                     output_dir=(Path(data_dir).parent if excel_result else OUTPUT_DIR / dataset_name) / "objectives_a",
+                                     enabled=can_run)
     if comparison:
         st.session_state["objective_pair_A"] = comparison
         st.session_state["open_objectives_A"] = True
@@ -453,6 +475,8 @@ def page_input():
         config_path_tmp = _write_temp_config(cfg)
         out_name = "baseline.json" if solver == "baseline" else "schedule.json"   # không ghi đè lịch ILP
         out_path = os.path.join(str(OUTPUT_DIR / dataset_name), out_name)
+        if excel_result is not None:
+            out_path = str(Path(data_dir).parent / out_name)
 
         try:
             with st.spinner("Đang xếp lịch, vui lòng chờ..."):
@@ -537,7 +561,7 @@ def _show_schedule_heatmap(schedule, data_dir):
         return None
     config_path = _write_temp_config(meta.get("config") or {})
     try:
-        loaded = load_instance(str(source), config_path)
+        loaded = load_instance(str(source), config_path, with_constraints=False)
     finally:
         os.unlink(config_path)
     if not loaded.ok or loaded.config["problem"] != "A":
@@ -612,7 +636,11 @@ def show_schedule(schedule, data_dir=None):
             matches = [row for row, room in zip(rows, (r for s in sittings for r in s["rooms"])) if lecturer in room["proctors"]]
             st.dataframe(matches, hide_index=True, width="stretch")
         st.caption("File kết quả chỉ có mã giảng viên được phân công, không có tên hoặc danh sách giảng viên không được phân công.")
-    st.download_button("Xuất Excel", data=export_excel(sittings), file_name="lich_thi.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    simulated = (schedule.get("meta") or {}).get("simulated_proctors")
+    st.download_button("Xuất Excel", data=export_excel(sittings, simulated), file_name="lich_thi.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    from app.constraints_ui import results_section
+    results_section(schedule)
 
 
 def page_view():
@@ -641,7 +669,33 @@ def page_view():
             raise ValueError("messages và violations phải là mảng.")
         if any(not isinstance(item, dict) for key in ("messages", "violations") for item in schedule.get(key, [])):
             raise ValueError("Mỗi thông báo và vi phạm phải là một đối tượng.")
-    except (OSError, UnicodeError, ValueError) as exc:
+        meta = schedule.get("meta") or {}
+        if ("constraints" in meta or schedule.get("custom_constraints")) and schedule["status"] in ("OPTIMAL", "FEASIBLE"):
+            from src.saved_constraints import recheck
+            name = meta.get("dataset")
+            if name in _available_datasets():
+                folder = DATA_DIR / name
+            elif name == "upload_excel" and "excel_A" in st.session_state:
+                folder = st.session_state["excel_A"][2]
+            elif st.session_state.get("upload_dir") and name == Path(st.session_state["upload_dir"]).name:
+                folder = Path(st.session_state["upload_dir"])
+            else:
+                raise ValueError("Cần mở đúng bộ dữ liệu gốc để kiểm tra lịch có ràng buộc bổ sung.")
+            if meta.get("problem") != "A" or not isinstance(meta.get("config"), dict):
+                raise ValueError("Thiếu cấu hình gốc của bài A.")
+            config_file = _write_temp_config(meta["config"])
+            try:
+                loaded = load_instance(str(folder), config_file, with_constraints=False)
+            finally:
+                os.unlink(config_file)
+            if not loaded.ok:
+                raise ValueError("Không đọc được dữ liệu gốc của lịch.")
+            errors = recheck(loaded.instance, schedule, "A")
+            if errors:
+                st.error("Lịch vi phạm ràng buộc cứng của lần chạy đã lưu.")
+                st.dataframe(errors, hide_index=True)
+                return
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError) as exc:
         st.error(f"Không đọc được file kết quả: {exc}")
         return
 
@@ -895,7 +949,7 @@ def page_incident():
     # Thu thập danh sách phòng, giảng viên, ngày từ bộ dữ liệu và lịch gốc
     from src.data_loader import load_instance
     config_path = str(CONFIGS_DIR / "default.json") if (CONFIGS_DIR / "default.json").exists() else None
-    load_res = load_instance(data_dir, config_path)
+    load_res = load_instance(data_dir, config_path, with_constraints=False)
     if load_res.instance:
         all_rooms = sorted(load_res.instance.rooms.keys())
         all_proctors = sorted(load_res.instance.proctors.keys())

@@ -105,6 +105,14 @@ def build_schedule(instance: Optional[Instance], config: dict, messages: list[Me
         "strategy": config["strategy"],
         "config": config,
     }
+    if instance is not None:
+        simulated = sorted(key for key, person in instance.lecturers.items()
+                           if person.is_proctor and person.name.startswith("Simulated proctor "))
+        if simulated:
+            meta["simulated_proctors"] = simulated
+            messages = [*messages, Message("CT05", "warning",
+                        f"Dữ liệu thử nghiệm có {len(simulated)} giám thị mô phỏng. "
+                        "Cần thay bằng danh sách đã xác nhận trước khi sử dụng.")]
     if instance is None or result is None:
         return {"meta": meta, "status": "INPUT_ERROR", "objective": None, "best_bound": None,
                 "solve_time_sec": 0, "penalties": None, "kpi": None, "sittings": [],
@@ -128,7 +136,26 @@ def build_schedule(instance: Optional[Instance], config: dict, messages: list[Me
         schedule["violations"] = (validate(instance, schedule, config)
                                   + validate_raw_proctoring(instance, result.solution))
         schedule["kpi"] = compute_kpi(instance, schedule, len(schedule["violations"]))
+    add_custom_report(instance, schedule, "A")
     return schedule
+
+
+def add_custom_report(instance, table: dict, problem: str) -> None:
+    """Ghi ràng buộc bổ sung vào kết quả: meta.constraints (bản dùng cho lần chạy) và custom_constraints (kết quả
+    từng ràng buộc trên lịch). Không có ràng buộc thì không thêm khóa nào, giữ nguyên định dạng cũ."""
+    from src.custom_constraints import document, report
+    custom = getattr(instance, "custom", None) or []
+    if not custom:
+        return
+    table["meta"]["constraints"] = document(custom)
+    has_plan = bool(table.get("sittings") if problem == "A" else table.get("sessions"))
+    if problem == "A":
+        from src.validator import custom_checks_a
+        checks = custom_checks_a(instance, table) if has_plan else {}
+    else:
+        from src.validator_b import custom_checks_b
+        checks = custom_checks_b(instance, table) if has_plan else {}
+    table["custom_constraints"] = report(custom, checks, problem)
 
 
 def write_schedule(schedule: dict, path: str) -> None:

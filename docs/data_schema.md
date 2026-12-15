@@ -19,7 +19,8 @@ data/
     ├── enrollments.csv        bắt buộc
     ├── lecturers.csv          bắt buộc
     ├── teaching.csv           tùy chọn (bắt buộc khi bật forbid_own_course)
-    └── unavailability.csv     tùy chọn
+    ├── unavailability.csv     tùy chọn
+    └── constraints.json       tùy chọn: ràng buộc bổ sung U01–U10 (xem custom_constraints.md), dùng cả cho bài B
 configs/
 └── default.json               cấu hình chạy
 output/
@@ -143,6 +144,7 @@ Mỗi dòng là một môn thi. Các lớp học phần của cùng một học 
 |---|---|---|---|
 | `course_id` | ID | Có | Mã môn, duy nhất |
 | `course_name` | Chuỗi | Không | Tên môn |
+| `department` | Chuỗi | Không | Khoa/ngành quản lý môn. Chỉ dùng để chọn đối tượng ràng buộc bổ sung theo khoa (custom_constraints.md mục 1) |
 | `exam_type` | `written` hoặc `computer` | Có | Thi viết hoặc thi trên máy |
 | `duration_min` | Số nguyên > 0 | Có | Thời lượng làm bài $\tau_c$ (phút) |
 | `max_sittings` | Số nguyên ≥ 1 | Không | Số lượt tối đa $L_c$ |
@@ -292,7 +294,7 @@ Bộ đọc dữ liệu không dừng ở lỗi đầu tiên mà kiểm tra hế
 - `warning`: tự xử lý theo quy tắc (bỏ dòng, bỏ phòng...) rồi chạy tiếp.
 - `info`: chỉ để biết.
 
-Mã D là lỗi định dạng dữ liệu (tài liệu này). Mã P là kiểm tra trước khi giải (spec A.8). Mã R là thông báo của bước hậu xử lý sau khi giải. Mã S là thông báo của solver. Mã N là chẩn đoán nguyên nhân khi vô nghiệm (spec A.8). Mã I là thông báo khi xếp lại có sự cố (spec A.14).
+Mã D là lỗi định dạng dữ liệu (tài liệu này). Mã C là lỗi/cảnh báo của tệp ràng buộc bổ sung `constraints.json`, mã X là chẩn đoán ràng buộc bổ sung gây vô nghiệm (cả hai xem [custom_constraints.md](custom_constraints.md) mục 5). Mã P là kiểm tra trước khi giải (spec A.8). Mã R là thông báo của bước hậu xử lý sau khi giải. Mã S là thông báo của solver. Mã N là chẩn đoán nguyên nhân khi vô nghiệm (spec A.8). Mã I là thông báo khi xếp lại có sự cố (spec A.14).
 
 | Mã | Mức | Nội dung |
 |---|---|---|
@@ -422,6 +424,7 @@ Trọng số bằng 0 nghĩa là tắt ràng buộc mềm đó. Lưu ý: ngay c�
 | `sittings` | Mảng | Các lượt thi (mục 7.3). Mảng rỗng nếu không có lời giải |
 | `messages` | Mảng | Mọi thông báo D, P và thông báo của solver (mục 5) |
 | `violations` | Mảng | Vi phạm ràng buộc cứng do validator phát hiện. Phải rỗng với lời giải đúng |
+| `custom_constraints` | Mảng, tùy chọn | Chỉ có khi bộ dữ liệu có `constraints.json`: kết quả từng ràng buộc bổ sung trên lịch. `meta.constraints` khi đó là bản ràng buộc đã dùng. Xem [custom_constraints.md](custom_constraints.md) mục 4 |
 
 Ý nghĩa các trạng thái:
 
@@ -657,6 +660,7 @@ Mỗi dòng là một lớp học phần. Lý thuyết và thực hành của c�
 |---|---|---|---|
 | `class_id` | ID | Có | Mã lớp, duy nhất |
 | `class_name` | Chuỗi | Không | Tên hiển thị |
+| `department` | Chuỗi | Không | Khoa/ngành của lớp. Chỉ dùng để chọn đối tượng ràng buộc bổ sung theo khoa (custom_constraints.md mục 1) |
 | `course_id` | ID | Không | Mã học phần, chỉ để hiển thị và gom các lớp cùng học phần. Không bắt buộc có trong `courses.csv` |
 | `needs_lab` | `0` hoặc `1` | Có | `1` nếu lớp phải học phòng máy ($K^{M}$), `0` nếu học phòng thường ($K^{V}$) |
 | `size` | Số nguyên ≥ 1 | Có | Sĩ số dự kiến $n_k$ |

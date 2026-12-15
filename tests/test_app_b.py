@@ -38,10 +38,12 @@ def test_streamlit_entrypoint_imports_with_script_directory_first():
 
 
 def test_dataset_lists_do_not_mix_problems():
-    assert "toy" in _available_datasets()
-    assert not {"toy_b", "medium_b", "large_b", "tight_b"} & set(_available_datasets())
+    datasets_a = set(_available_datasets())
+    assert {"toy", "exam12"} <= datasets_a
     app = open_b()
-    assert set(app.selectbox(key="b_dataset").options) == {"toy_b", "medium_b", "large_b", "tight_b"}
+    datasets_b = set(app.selectbox(key="b_dataset").options)
+    assert {"toy_b", "medium_b", "large_b", "tight_b", "test2"} <= datasets_b
+    assert not datasets_a & datasets_b
     assert app.selectbox(key="b_dataset").value == "toy_b"          # mặc định toy_b
     assert {t.label for t in app.tabs} >= {"1. Xếp và xem lịch học tuần", "2. Phân tích phòng máy", "3. Sự cố và xếp lại B", "Thực nghiệm bài B"}
 

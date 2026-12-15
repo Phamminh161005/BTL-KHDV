@@ -663,3 +663,35 @@ Các cột điểm phạt là giá trị **chưa nhân trọng số**. Mọi l�
 - B: lịch cân bằng đã có 0 buổi dồn lớp trong ngày và 0 buổi vào ca giảng viên muốn tránh. Cả bốn lần giải đạt cùng
   bộ điểm phạt. Do đó tiêu chí mọi preset cải thiện KPI mục tiêu chưa đạt trên hai bộ mẫu; không suy diễn từ tổng điểm
   đã nhân trọng số hoặc từ một lần chạy chưa chứng minh tối ưu.
+
+## Đánh giá nhập ràng buộc bằng câu tiếng Việt (CT4)
+
+`experiments/nl_cases.json` có 29 câu trên `toy` và `toy_b` (19 câu bài A, 10 câu bài B), mỗi câu kèm đáp án: mẫu
+U01–U10, cứng/mềm và tham số chính, hoặc trạng thái chấp nhận được (`unsupported`, `ambiguous`) cho 7 câu nằm ngoài
+danh mục hoặc mơ hồ. Đáp án đã được kiểm tra bằng bộ kiểm tra CT1 (`tests/test_nl_constraints.py`).
+
+Đặt biến môi trường cho Gemini (docs/custom_constraints.md mục 8.2) rồi chạy
+
+```
+$env:NL_CONSTRAINTS_PROVIDER = "gemini"; $env:GEMINI_API_KEY = "<khóa>"
+python experiments/nl_eval.py
+```
+
+Kết quả ghi vào `experiments/results/nl_constraints.csv`, kèm các tỉ lệ: đúng mẫu, đúng cứng/mềm, đúng tham số, đề
+xuất qua được bộ kiểm tra, và nhận ra câu ngoài danh mục. Tham số được so theo nghĩa: hai cách ghi cùng giải ra
+một tập ca/đối tượng trên dữ liệu (ví dụ "mọi ngày, ca 1–2" và "thứ 2 đến thứ 7, ca 1–2") được tính là đúng.
+
+Kết quả lượt chạy ngày 14/12/2026 với `gemini-3.5-flash-lite`, gói miễn phí:
+
+| Chỉ số | Kết quả |
+| --- | --- |
+| Đúng mẫu (23 câu trong danh mục) | 23/23 |
+| Đúng cứng/mềm | 23/23 |
+| Đúng tham số | 23/23 |
+| Đề xuất qua bộ kiểm tra CT1 | 23/23 |
+| Nhận ra câu ngoài danh mục hoặc chưa đủ rõ (6 câu) | 6/6 |
+
+Thời gian trung vị khoảng 2 giây một câu. Gói miễn phí giới hạn số lần gọi mỗi phút: khi vượt, Google trả 429 kèm
+thời gian chờ và hệ thống chờ đúng mức đó rồi gọi lại, nên vài câu mất tới khoảng 50 giây. Kết quả có thể thay đổi
+nhẹ giữa các lượt chạy: ở lượt trước khi làm rõ lời nhắc về cứng/mềm, câu "Môn Cơ sở dữ liệu chỉ thi vào buổi sáng"
+từng bị hiểu là mềm.

@@ -48,6 +48,7 @@ class Course:
     name: str = ""
     students: set[str] = field(default_factory=set)  # I_c
     source_line: Optional[int] = None                # dòng trong courses.csv, dùng cho thông báo
+    department: str = ""                             # khoa/ngành (cột tùy chọn), dùng cho ràng buộc bổ sung
 
     @property
     def num_periods(self) -> int:
@@ -83,6 +84,8 @@ class Instance:
     courses: dict[str, Course]        # C, đã loại môn P2
     lecturers: dict[str, Lecturer]    # mọi giảng viên; G là những người is_proctor
     day_pairs: list[tuple[dt.date, dt.date]]  # Q
+    # Ràng buộc bổ sung đọc từ constraints.json (src/custom_constraints.py); rỗng nếu không có tệp
+    custom: list = field(default_factory=list)
 
     @property
     def proctors(self) -> dict[str, Lecturer]:
@@ -119,10 +122,15 @@ class Message:
     message: str
     file: Optional[str] = None
     line: Optional[int] = None
+    # Tham chiếu có cấu trúc, ví dụ id các ràng buộc bổ sung xung đột (X01); chỉ ghi ra khi có
+    refs: Optional[dict] = None
 
     def to_dict(self) -> dict:
-        return {"code": self.code, "level": self.level, "file": self.file, "line": self.line,
-                "message": self.message}
+        out = {"code": self.code, "level": self.level, "file": self.file, "line": self.line,
+               "message": self.message}
+        if self.refs is not None:
+            out["refs"] = self.refs
+        return out
 
 
 @dataclass
@@ -155,3 +163,8 @@ class SolveResult:
     solver_name: str = ""
     # Chỉ có khi xếp lại (model_spec A.14): số thay đổi A-R1..A-R4 so với lịch cũ, chưa nhân trọng số
     change_penalties: Optional[dict[str, int]] = None
+    # Số lần vi phạm của từng ràng buộc bổ sung mềm (id -> số lần, chưa nhân trọng số). objective đã cộng
+    # weight × số lần của các ràng buộc này (chỉ với bộ giải CP-SAT; PuLP và tham lam không hỗ trợ).
+    custom_penalties: Optional[dict[str, int]] = None
+    # Chẩn đoán: id các ràng buộc bổ sung cứng trong tập giả định gây vô nghiệm mà CP-SAT trả về
+    core: Optional[list[str]] = None

@@ -14,6 +14,8 @@ from importlib.metadata import PackageNotFoundError, version
 from ortools.sat.python import cp_model
 
 from src.bounds import objective_lower_bound
+from src.custom_constraints import (ModelView, active as active_custom, apply_constraints, evaluate_solution_a,
+                                    hard_violated, soft_cost, soft_counts)
 from src.instance import Instance, Message, Sitting, Solution, SolveResult
 
 
@@ -37,6 +39,7 @@ def resolve_strategy(instance: Instance, config: dict) -> str:
 def solve(instance: Instance, config: dict, *, base: Solution | None = None,
           change_weights: dict | None = None, relax=frozenset(), optimize: bool = True,
           frozen=frozenset(), hint: Solution | None = None,
+          custom_ids: frozenset | None = None, assume: bool = False,
           _deadline: float | None = None) -> SolveResult:
     """Giải bài toán A.
 
@@ -48,7 +51,11 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     - frozen: tập mã môn giữ nguyên như lịch cũ khi xếp lại (cần base): ca, phòng, sinh viên và giám thị của
       các lượt thuộc những môn này bị cố định (model_spec A.14, xếp lại cục bộ).
     - hint: lời giải gợi ý thay cho lịch cũ khi xếp lại (mặc định gợi ý bằng chính lịch cũ base).
+    - custom_ids, assume: chỉ dùng khi chẩn đoán xung đột ràng buộc bổ sung (src/custom_diagnose.py).
+      custom_ids giới hạn các ràng buộc bổ sung cứng được giữ (frozenset() là bỏ hết); assume=True gắn mỗi
+      ràng buộc bổ sung cứng với một biến giả định và trả result.core khi vô nghiệm.
     Khi có một trong các tham số này, solver luôn giải một lần (single), kể cả với strategy two_phase.
+    Ràng buộc bổ sung đang bật của instance (instance.custom) luôn được thêm vào mô hình.
     _deadline là deadline nội bộ dùng chung khi two_phase fallback sang single; không phải API người dùng.
     """
     started_at = time.monotonic()
@@ -63,7 +70,7 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
         raise ValueError(f"Nhóm ràng buộc không hỗ trợ: {sorted(unknown)}")
     if config["strategy"] not in STRATEGIES:
         raise ValueError(f"Chiến lược không hỗ trợ: {config['strategy']}")
-    plain = base is None and not relax and optimize and _deadline is None
+    plain = base is None and not relax and optimize and _deadline is None and custom_ids is None and not assume
     # Chạy nhiều seed (A.7, "Chạy nhiều seed"): chia đều ngân sách thời gian, giữ lời giải tốt nhất.
     seeds = config.get("seeds")
     if plain and seeds and len(seeds) > 1:
@@ -75,14 +82,17 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     if config["strategy"] == "auto":
         chosen = resolve_strategy(instance, config)
         result = solve(instance, dict(config, strategy=chosen), base=base, change_weights=change_weights,
-                       relax=relax, optimize=optimize, frozen=frozen, hint=hint, _deadline=deadline)
+                       relax=relax, optimize=optimize, frozen=frozen, hint=hint, custom_ids=custom_ids,
+                       assume=assume, _deadline=deadline)
         result.messages.insert(0, Message(
             "S06", "info", f"Chiến lược auto: chọn {chosen} ({len(instance.courses)} môn, "
                            f"ngưỡng hai pha từ {AUTO_TWO_PHASE_MIN_COURSES} môn)"))
         return result
-    if config["strategy"] == "two_phase" and base is None and not relax and optimize:
+    # Chẩn đoán ràng buộc bổ sung (custom_ids, assume) cần một mô hình duy nhất: luôn giải single.
+    staged = base is None and not relax and optimize and custom_ids is None and not assume
+    if config["strategy"] == "two_phase" and staged:
         return _solve_two_phase(instance, config, started_at=started_at, deadline=deadline, hint=hint)
-    if config["strategy"] == "lns" and base is None and not relax and optimize:
+    if config["strategy"] == "lns" and staged:
         # Tìm kiếm lân cận lớn trên cùng mô hình ILP (src/lns.py, model_spec A.7)
         from src.lns import solve_lns
         return solve_lns(instance, config, started_at=started_at, deadline=deadline, hint=hint)
@@ -347,12 +357,26 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
     if frozen:
         _freeze(model, base, instance, frozen, cov, x, u, q, w)
 
+    # Ràng buộc bổ sung (src/custom_constraints.py): cả phần ca/phòng (x, u) và phần giám thị (w).
+    custom = active_custom(instance)
+    applied = None
+    if custom:
+        duties: dict = defaultdict(list)
+        for (g, r, t), var in w.items():
+            duties[g, t].append(var)
+        view = ModelView("A", list(slots), starts=x, cover=cov, rooms=u,
+                         duties={k: sum(v) for k, v in duties.items()})
+        applied = apply_constraints(model, custom, view, soft=optimize, assume=assume, include=custom_ids)
+        if applied.literals:
+            model.AddAssumptions(list(applied.literals.values()))
+
     # A.6: cực tiểu tổng điểm phạt có trọng số, cấu hình có thể tắt trọng số.
     # A.14: khi xếp lại, cộng thêm điểm phạt thay đổi. optimize=False (chẩn đoán): chỉ tìm lời giải hợp lệ.
     if optimize:
         model.Minimize(
             sum(config["weights"][name] * expr for name, expr in penalties_expr.items())
             + sum(change_weights[name] * expr for name, expr in change_expr.items())
+            + (applied.objective(custom) if applied is not None else 0)
         )
 
     # Giới hạn thời gian tính từ lúc bắt đầu dựng mô hình, không chỉ thời gian CP-SAT chạy.
@@ -388,7 +412,11 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
         status = "FEASIBLE"
     kwargs = dict(status=status, solver_name=solver_name)
     if result_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return SolveResult(**kwargs, solve_time_sec=time.monotonic() - started_at)
+        core = None
+        if result_status == cp_model.INFEASIBLE and applied is not None and applied.literals:
+            index = {lit.Index(): cid for cid, lit in applied.literals.items()}
+            core = [index[i] for i in solver.SufficientAssumptionsForInfeasibility() if i in index]
+        return SolveResult(**kwargs, solve_time_sec=time.monotonic() - started_at, core=core)
 
     sittings = []
     for c in sorted(courses):
@@ -444,21 +472,40 @@ def solve(instance: Instance, config: dict, *, base: Solution | None = None,
         # Cận dưới tĩnh (src/bounds.py) đúng với mọi lời giải hợp lệ; lấy cận lớn hơn. Không đưa cận này vào mô
         # hình: thử khai báo P_k thành biến có cận dưới làm CP-SAT tìm lời giải kém hơn hẳn trên medium.
         best_bound = max(float(best_bound), float(objective_lower_bound(instance, config["weights"])))
-    objective_value = sum(config["weights"][name] * value for name, value in penalties.items())
+    solution = Solution(sittings, proctoring)
+    # Điểm phạt ràng buộc bổ sung mềm cũng tính lại từ lời giải (bộ kiểm tra độc lập), không đọc biến phụ.
+    custom_counts, custom_cost = custom_penalties(instance, solution)
+    objective_value = sum(config["weights"][name] * value for name, value in penalties.items()) + custom_cost
     if best_bound is not None and status == "FEASIBLE" and abs(objective_value - best_bound) <= 1e-6:
         kwargs["status"] = "OPTIMAL"     # Z bằng cận dưới hợp lệ: đã chứng minh tối ưu
     return SolveResult(
         **kwargs,
         solve_time_sec=time.monotonic() - started_at,
-        objective=sum(
-            config["weights"][name] * value for name, value in penalties.items()
-        ),
+        objective=objective_value,
         best_bound=best_bound,
         penalties=penalties,
-        solution=Solution(sittings, proctoring),
+        solution=solution,
         change_penalties=({name: _value(solver, expr) for name, expr in change_expr.items()}
                           if base is not None else None),
+        custom_penalties=custom_counts,
     )
+
+
+def custom_penalties(instance: Instance, solution: Solution) -> tuple[dict | None, int]:
+    """(số lần vi phạm của từng ràng buộc bổ sung mềm, tổng weight × số lần). Không có ràng buộc: (None, 0)."""
+    custom = active_custom(instance)
+    if not custom:
+        return None, 0
+    checks = evaluate_solution_a(instance, solution)
+    return soft_counts(custom, checks), soft_cost(custom, checks)
+
+
+def custom_hard_ok(instance: Instance, solution: Solution | None) -> bool:
+    """Lời giải thỏa mọi ràng buộc bổ sung cứng (dùng khi nhận lời giải ngoài mô hình: tham lam, khởi động ấm)."""
+    custom = active_custom(instance)
+    if solution is None or not any(c.hard for c in custom):
+        return True
+    return not hard_violated(custom, evaluate_solution_a(instance, solution))
 
 
 def _solve_warm_started(instance: Instance, config: dict, *, deadline: float, started_at: float) -> SolveResult:
@@ -476,17 +523,27 @@ def _solve_warm_started(instance: Instance, config: dict, *, deadline: float, st
                                                          "ILP không có gợi ý"))
         return result
     result = solve(instance, inner, hint=warm.solution, _deadline=deadline)
-    if result.objective is None or result.objective > warm.objective:
+    # Lịch tham lam không biết ràng buộc bổ sung: chỉ giữ làm dự phòng khi nó thỏa các ràng buộc cứng, và Z của nó
+    # phải cộng thêm điểm phạt ràng buộc bổ sung mềm để so được với Z của ILP.
+    warm_counts, warm_cost = custom_penalties(instance, warm.solution)
+    warm_objective = warm.objective + warm_cost
+    if not custom_hard_ok(instance, warm.solution):
+        result.solve_time_sec = time.monotonic() - started_at
+        result.messages.insert(0, Message("S10", "info", "Khởi động ấm: lịch tham lam vi phạm ràng buộc bổ sung cứng, "
+                                                         "chỉ dùng làm gợi ý"))
+        return result
+    if result.objective is None or result.objective > warm_objective:
         bound = result.best_bound
-        status = "OPTIMAL" if bound is not None and abs(bound - warm.objective) <= 1e-6 else "FEASIBLE"
-        kept = SolveResult(status, time.monotonic() - started_at, objective=warm.objective, best_bound=bound,
+        status = "OPTIMAL" if bound is not None and abs(bound - warm_objective) <= 1e-6 else "FEASIBLE"
+        kept = SolveResult(status, time.monotonic() - started_at, objective=warm_objective, best_bound=bound,
                            penalties=warm.penalties, solution=warm.solution,
-                           messages=result.messages, solver_name=f"{result.solver_name} + khởi động ấm")
+                           messages=result.messages, solver_name=f"{result.solver_name} + khởi động ấm",
+                           custom_penalties=warm_counts)
         kept.messages.insert(0, Message("S10", "info", f"Khởi động ấm: ILP không tìm được lịch tốt hơn lịch tham lam "
-                                                       f"(Z = {warm.objective}) trong thời gian cho phép; giữ lịch tham lam"))
+                                                       f"(Z = {warm_objective}) trong thời gian cho phép; giữ lịch tham lam"))
         return kept
     result.solve_time_sec = time.monotonic() - started_at
-    result.messages.insert(0, Message("S10", "info", f"Khởi động ấm: lịch tham lam Z = {warm.objective} làm gợi ý; "
+    result.messages.insert(0, Message("S10", "info", f"Khởi động ấm: lịch tham lam Z = {warm_objective} làm gợi ý; "
                                                      f"ILP cải thiện còn Z = {result.objective}"))
     return result
 
@@ -789,6 +846,11 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
     # A-S6: số lượt thi vượt số môn.
     p6 = sum(x.values()) - len(courses)
 
+    # Ràng buộc bổ sung phần ca/phòng ở pha 1; phần giám thị (U07, U08, U01/U02 theo giảng viên) ở pha 2.
+    custom = active_custom(instance)
+    applied = apply_constraints(model, custom, ModelView("A", list(slots), starts=x, cover=cov, rooms=u)) \
+        if custom else None
+
     # A.6/A.7: mục tiêu pha 1 giữ A-S1,2,3,4,6 và BỎ A-S5.
     model.Minimize(
         weights["A-S1"] * p1
@@ -796,6 +858,7 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         + weights["A-S3"] * p3
         + weights["A-S4"] * p4
         + weights["A-S6"] * p6
+        + (applied.objective(custom) if applied is not None else 0)
     )
 
     phase1 = cp_model.CpSolver()
@@ -913,7 +976,8 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         "A-S5": max(load_values) - min(load_values) if load_values else 0,
         "A-S6": int(phase1.Value(p6)),
     }
-    objective = sum(weights[name] * value for name, value in penalties.items())
+    custom_counts, custom_cost = custom_penalties(instance, Solution(sittings, proctoring))
+    objective = sum(weights[name] * value for name, value in penalties.items()) + custom_cost
     messages.append(
         Message(
             "S05",
@@ -935,6 +999,7 @@ def _solve_two_phase(instance: Instance, config: dict, *, started_at: float,
         solution=Solution(sittings, proctoring),
         solver_name=solver_name,
         messages=messages,
+        custom_penalties=custom_counts,
     )
 
 
@@ -993,7 +1058,18 @@ def assign_proctors(instance: Instance, config: dict, sittings: list[Sitting], s
     for load in loads:
         model.Add(max_load >= load)
         model.Add(min_load <= load)
-    model.Minimize(config["weights"]["A-S5"] * (max_load - min_load))
+
+    # Ràng buộc bổ sung phần giám thị (U07, U08, U01/U02 theo giảng viên); phần ca/phòng đã cố định ở pha 1.
+    custom = active_custom(instance)
+    applied = None
+    if custom:
+        duties: dict = defaultdict(list)
+        for (g, r, t), var in w.items():
+            duties[g, t].append(var)
+        view = ModelView("A", list(slots), duties={k: sum(v) for k, v in duties.items()}, schedule_level=False)
+        applied = apply_constraints(model, custom, view)
+    model.Minimize(config["weights"]["A-S5"] * (max_load - min_load)
+                   + (applied.objective(custom) if applied is not None else 0))
 
     solver = cp_model.CpSolver()
     solver.parameters.log_search_progress = False

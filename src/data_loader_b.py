@@ -24,7 +24,7 @@ SCHEMA_B = {
     "rooms.csv": (["room_id", "room_type"], ["room_name", "building", "seats", "num_computers", "exam_capacity"]),
     "lecturers.csv": (["lecturer_id"], ["lecturer_name", "is_proctor"]),
     "classes.csv": (["class_id", "needs_lab", "size", "sessions_per_week", "lecturer_id"],
-                    ["class_name", "course_id"]),
+                    ["class_name", "course_id", "department"]),
     "class_groups.csv": (["class_id", "group_id"], []),
     "week_unavailability.csv": (["resource_type", "resource_id", "weekday"], ["period", "note"]),
     "preferences.csv": (["lecturer_id", "weekday"], ["period", "note"]),
@@ -33,16 +33,18 @@ REQUIRED_FILES_B = ["week_slots.csv", "rooms.csv", "lecturers.csv", "classes.csv
 WEEKDAY_NAMES = {2: "Thứ 2", 3: "Thứ 3", 4: "Thứ 4", 5: "Thứ 5", 6: "Thứ 6", 7: "Thứ 7"}
 
 
-def load_instance_b(folder: str, config_path: Optional[str] = None) -> LoadResult:
+def load_instance_b(folder: str, config_path: Optional[str] = None, with_constraints: bool = True) -> LoadResult:
     """Đọc bộ dữ liệu bài toán B, bất kể khóa "problem" trong cấu hình."""
     messages: list[Message] = []
     config = load_config(config_path, messages)
     config["problem"] = "B"
-    return read_problem_b(folder, config, messages)
+    return read_problem_b(folder, config, messages, with_constraints=with_constraints)
 
 
-def read_problem_b(folder: str, config: dict, messages: list[Message]) -> LoadResult:
-    """Đọc dữ liệu khi cấu hình đã được đọc. Gom hết thông báo, không dừng ở lỗi đầu tiên."""
+def read_problem_b(folder: str, config: dict, messages: list[Message], with_constraints: bool = True) -> LoadResult:
+    """Đọc dữ liệu khi cấu hình đã được đọc. Gom hết thông báo, không dừng ở lỗi đầu tiên.
+
+    with_constraints=False: không đọc constraints.json (ràng buộc bổ sung, src/custom_constraints.py)."""
     rd = _Reader(messages)
     name = os.path.basename(os.path.normpath(folder))
     if config["strategy"] in ("two_phase", "lns"):
@@ -92,6 +94,12 @@ def read_problem_b(folder: str, config: dict, messages: list[Message]) -> LoadRe
     for lec in lecturers.values():
         lec.avoid -= lec.busy        # ca vừa bận vừa không muốn dạy thì coi là bận, không báo (mục 9.7)
     instance = _precheck_b(rd, name, slots, rooms, classes, lecturers, groups, config)
+    if instance is not None and with_constraints:
+        from src.custom_constraints import load_constraints
+        custom = load_constraints(folder, instance, "B", messages)
+        if custom is None:
+            return LoadResult(None, config, messages)
+        instance.custom = custom
     return LoadResult(instance, config, messages)
 
 
@@ -200,7 +208,8 @@ def _read_classes(rd: _Reader, rows: list[Row], lecturers, unusable_ref) -> dict
         if unusable_ref("lecturer", lecturer_id, lecturers, fname, line, "lecturer_id"):
             continue
         classes[class_id] = ClassB(class_id, needs_lab == "1", size, sessions, lecturer_id,
-                                   row.get("class_name", ""), course_id, source_line=line)
+                                   row.get("class_name", ""), course_id, source_line=line,
+                                   department=row.get("department", "").strip())
     return classes
 
 

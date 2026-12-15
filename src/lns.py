@@ -30,6 +30,7 @@ from collections import Counter, defaultdict
 from ortools import __version__ as ortools_version
 from ortools.sat.python import cp_model
 
+from src.custom_constraints import ModelView, active as active_custom, apply_constraints
 from src.instance import Instance, Message, Sitting, Solution, SolveResult
 
 INIT_SHARE = 0.3            # phần ngân sách cho two_phase khi lịch tham lam không xếp được
@@ -60,6 +61,12 @@ def phase1_penalties(instance: Instance, sittings: list[Sitting]) -> dict[str, i
 
 def _weighted(penalties: dict[str, int], weights: dict) -> int:
     return sum(weights[k] * penalties[k] for k in PHASE1_KEYS)
+
+
+def _phase1_z(instance: Instance, sittings: list[Sitting], weights: dict) -> int:
+    """Phần Z không gồm A-S5, cộng điểm phạt ràng buộc bổ sung mềm phần ca/phòng (chưa có giám thị)."""
+    from src.exam_solver import custom_penalties
+    return _weighted(phase1_penalties(instance, sittings), weights) + custom_penalties(instance, Solution(sittings, {}))[1]
 
 
 def _conflicts(instance: Instance) -> dict[str, Counter]:
@@ -265,8 +272,23 @@ def _solve_sub(instance: Instance, config: dict, sittings: list[Sitting], free: 
     p4 = (sum(courses[c].num_periods * rooms[r].exam_capacity * var for (c, r, s), var in u.items())
           - sum(courses[c].num_periods * sitting_size(c, s) for (c, s) in x))
     p6 = sum(x.values())
+
+    # Ràng buộc bổ sung phần ca/phòng: lượt của môn cố định đi vào như hằng số 1, nên ràng buộc giữa một môn mở
+    # lại và một môn cố định (U04, U05, U06) vẫn được giữ đúng. Phần giám thị xử lý ở bước phân giám thị cuối.
+    custom = active_custom(instance)
+    applied = None
+    if custom:
+        starts, covers, used = dict(x), dict(cov), dict(u)
+        for st in fixed:
+            starts[st.course_id, st.start] = 1
+            covers[st.course_id, st.start] = tuple(instance.covered(st.course_id, st.start))
+            for r in st.rooms:
+                used[st.course_id, r, st.start] = 1
+        applied = apply_constraints(model, custom, ModelView("A", list(slots), starts=starts, cover=covers,
+                                                             rooms=used))
     model.Minimize(weights["A-S1"] * sum(p1_terms) + weights["A-S2"] * sum(p2_terms)
-                   + weights["A-S3"] * p3 + weights["A-S4"] * p4 + weights["A-S6"] * p6)
+                   + weights["A-S3"] * p3 + weights["A-S4"] * p4 + weights["A-S6"] * p6
+                   + (applied.objective(custom) if applied is not None else 0))
 
     # Lời giải gợi ý: lịch hiện tại của các môn được mở lại (luôn khả thi trong mô hình con).
     current = [st for st in sittings if st.course_id in free]
@@ -321,11 +343,25 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
     start = hint
     if start is None:
         start = baseline.solve(instance, config).solution
+    if start is not None and not exam_solver.custom_hard_ok(instance, start):
+        # Lịch tham lam không biết ràng buộc bổ sung: vi phạm ràng buộc cứng thì xuất phát từ two_phase.
+        messages.append(Message("S11", "info", "LNS: lịch tham lam vi phạm ràng buộc bổ sung cứng, xuất phát từ "
+                                               "lời giải two_phase"))
+        start = None
     if start is None:
         seconds = INIT_SHARE * budget
         now = time.monotonic()
         init = exam_solver._solve_two_phase(instance, dict(config, strategy="two_phase", time_limit_sec=seconds),
                                             started_at=now, deadline=min(deadline, now + seconds))
+        remaining = deadline - time.monotonic()
+        if init.status == "UNKNOWN" and init.solution is None and remaining > 0:
+            # Chưa có lịch để tìm lân cận. Dùng phần còn lại cho mô hình đầy đủ.
+            init = exam_solver.solve(instance, dict(config, strategy="single", time_limit_sec=remaining),
+                                     _deadline=deadline)
+            init.messages.insert(0, Message("S11", "info",
+                "LNS chưa có lịch khởi tạo sau hai pha, đã thử mô hình đầy đủ trong thời gian còn lại."))
+            init.solve_time_sec = time.monotonic() - started_at
+            return init
         if init.solution is None:
             init.messages.insert(0, Message("S11", "warning", "LNS: không có lời giải xuất phát "
                                                               f"(tham lam thất bại, two_phase {init.status})"))
@@ -333,17 +369,18 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
             return init
         start = init.solution
     start_penalties = baseline._penalties(instance, start)
-    start_objective = sum(weights[k] * v for k, v in start_penalties.items())
+    start_custom = exam_solver.custom_penalties(instance, start)
+    start_objective = sum(weights[k] * v for k, v in start_penalties.items()) + start_custom[1]
     bound = float(objective_lower_bound(instance, weights))
 
-    def finish(solution: Solution, penalties: dict, objective: int) -> SolveResult:
+    def finish(solution: Solution, penalties: dict, objective: int, custom=(None, 0)) -> SolveResult:
         proven = abs(objective - bound) <= 1e-6
         return SolveResult("OPTIMAL" if proven else "FEASIBLE", time.monotonic() - started_at, objective=objective,
                            best_bound=bound, penalties=penalties, solution=solution, messages=messages,
-                           solver_name=solver_name)
+                           solver_name=solver_name, custom_penalties=custom[0])
 
     current = list(start.sittings)
-    current_z = _weighted(phase1_penalties(instance, current), weights)
+    current_z = _phase1_z(instance, current, weights)
     first_z = current_z
     shared = _conflicts(instance)
     reserve = max(MIN_PROCTOR_RESERVE, PROCTOR_RESERVE * budget)
@@ -361,7 +398,7 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
         status, new = _solve_sub(instance, config, current, free, min(SUB_TIME_LIMIT, left), rng.randrange(1 << 30))
         better = False
         if new is not None:
-            z = _weighted(phase1_penalties(instance, new), weights)
+            z = _phase1_z(instance, new, weights)
             if z <= current_z:
                 better = z < current_z
                 current, current_z = new, z
@@ -375,7 +412,7 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
                f"xuống {current_z}")
     if not improved:
         messages.append(Message("S11", "info", summary + "; giữ lời giải xuất phát"))
-        return finish(start, start_penalties, start_objective)
+        return finish(start, start_penalties, start_objective, start_custom)
 
     # 3. Phân giám thị cho lịch cuối (pha 2 của two_phase). Không xếp được thì giữ lời giải xuất phát.
     proctor_status, proctoring, _ = exam_solver.assign_proctors(
@@ -383,13 +420,14 @@ def solve_lns(instance: Instance, config: dict, *, started_at: float, deadline: 
     if proctor_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         messages.append(Message("S11", "warning", summary + "; không phân được giám thị cho lịch cải thiện, giữ "
                                                             "lời giải xuất phát"))
-        return finish(start, start_penalties, start_objective)
+        return finish(start, start_penalties, start_objective, start_custom)
     solution = Solution(current, proctoring)
     penalties = baseline._penalties(instance, solution)
-    objective = sum(weights[k] * v for k, v in penalties.items())
+    custom = exam_solver.custom_penalties(instance, solution)
+    objective = sum(weights[k] * v for k, v in penalties.items()) + custom[1]
     if objective > start_objective:      # chỉ có thể do A-S5 của bước phân giám thị; không trả lịch kém hơn
         messages.append(Message("S11", "info", summary + f"; Z đầy đủ {objective} không tốt hơn lời giải xuất phát "
                                                          f"{start_objective}, giữ lời giải xuất phát"))
-        return finish(start, start_penalties, start_objective)
+        return finish(start, start_penalties, start_objective, start_custom)
     messages.append(Message("S11", "info", summary + f"; Z đầy đủ {start_objective} -> {objective}"))
-    return finish(solution, penalties, objective)
+    return finish(solution, penalties, objective, custom)

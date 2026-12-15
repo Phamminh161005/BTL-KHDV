@@ -41,6 +41,7 @@ class ClassB:
     course_id: str = ""         # chỉ để hiển thị
     groups: set[str] = field(default_factory=set)      # các nhóm h có k thuộc K_h
     source_line: Optional[int] = None                  # dòng trong classes.csv
+    department: str = ""                               # khoa/ngành (cột tùy chọn), dùng cho ràng buộc bổ sung
 
     @property
     def room_type(self) -> str:
@@ -66,6 +67,8 @@ class InstanceB:
     groups: dict[str, list[str]]        # H -> K_h, các class_id đã sắp xếp
     # Cấu hình allow_lecture_in_lab (model_spec B.3): lớp lý thuyết được học cả ở phòng máy
     allow_lecture_in_lab: bool = False
+    # Ràng buộc bổ sung đọc từ constraints.json (src/custom_constraints.py); rỗng nếu không có tệp
+    custom: list = field(default_factory=list)
 
     @property
     def days(self) -> list[int]:

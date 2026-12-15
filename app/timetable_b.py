@@ -11,6 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 from openpyxl import Workbook
+from app.excel_import import excel_input
 
 from app.heatmap import show_heatmap
 from app.objectives import comparison_controls, objective_weights, show_objective_comparison
@@ -130,7 +131,7 @@ def compare_timetables(old, new):
              "Lịch mới": describe(ch["new"])} for ch in changes]
 
 
-SOURCES = ["Kết quả đã lưu", "Tải CSV lên", "Mẫu toy_b tham chiếu"]
+SOURCES = ["Kết quả đã lưu", "Tải CSV lên", "Mẫu toy_b tham chiếu", "Tải tệp Excel"]
 UPLOAD_NAME = "upload_b"
 FILES_B = "week_slots.csv, rooms.csv, lecturers.csv, classes.csv (bắt buộc); class_groups.csv, " \
           "week_unavailability.csv, preferences.csv (tùy chọn)"
@@ -179,9 +180,9 @@ def _show_load_messages(messages):
                 show(f"{m.code}{where}: {m.message}")
 
 
-def _run_button(folder, dataset, saved, config):
+def _run_button(folder, dataset, saved, config, disabled=False):
     """Nút chạy solver; trả về True nếu vừa chạy xong."""
-    if not st.button(f"Chạy xếp lịch B cho {dataset} (CP-SAT)", key="b_run_solver"):
+    if not st.button(f"Chạy xếp lịch B cho {dataset} (CP-SAT)", key="b_run_solver", disabled=disabled):
         return False
     with st.spinner("Đang giải..."):
         try:
@@ -189,10 +190,15 @@ def _run_button(folder, dataset, saved, config):
         except (OSError, ValueError) as exc:
             st.error(f"Không chạy được: {exc}")
             return False
-    st.success(f"Đã giải: {result['status']}, mục tiêu {result['objective']}, {len(result['sessions'])} buổi, "
+    st.session_state["b_last_result"] = (str(folder), result)
+    summary = (f"Trạng thái: {result['status']}, mục tiêu {result['objective']}, {len(result['sessions'])} buổi, "
                f"{result['solve_time_sec']:.2f} giây. Kết quả lưu ở {saved}.")
+    if result["status"] in ("FEASIBLE", "OPTIMAL") and not result.get("violations"):
+        st.success(summary)
+    else:
+        st.warning(summary)
     for m in result["messages"]:
-        if m["level"] in ("error", "warning") or m["code"].startswith("N"):
+        if m["level"] in ("error", "warning") or m["code"].startswith(("N", "X")):
             st.warning(f"{m['code']}: {m['message']}")
     return True
 
@@ -202,7 +208,13 @@ def page_timetable_b(data_dir, output_dir):
     defaults = load_config(str(config_path) if config_path.is_file() else None, [])
     source = st.radio("Nguồn lịch B", SOURCES, key="b_source", horizontal=True)
     st.session_state.pop("b_active", None)
-    if source == "Tải CSV lên":
+    if source == "Tải tệp Excel":
+        selected = excel_input("B", data_dir, str(ROOT / "configs" / "problem_b.json"))
+        if selected is None:
+            return
+        folder, _ = selected
+        dataset = folder.name
+    elif source == "Tải CSV lên":
         files = st.file_uploader("Tải các file CSV của bài B", type=["csv"], accept_multiple_files=True,
                                  key="b_upload", help=f"Định dạng theo data_schema mục 9: {FILES_B}.")
         if not files:
@@ -226,6 +238,8 @@ def page_timetable_b(data_dir, output_dir):
                                key="b_dataset")
         folder = data_dir / dataset
     saved = output_dir / dataset / "timetable.json"
+    if source == "Tải tệp Excel":
+        saved = folder.parent / "timetable.json"
     if source == "Mẫu toy_b tham chiếu":
         if dataset != "toy_b":
             st.info("Lịch mẫu tham chiếu chỉ có cho bộ toy_b. Chọn toy_b, hoặc chọn \"Kết quả đã lưu\" rồi bấm chạy.")
@@ -239,10 +253,17 @@ def page_timetable_b(data_dir, output_dir):
                                                      key="b_time_limit")
         with right:
             config["weights"] = objective_weights("B", defaults, PENALTY_NOTES_B)
-        if _run_button(folder, dataset, saved, config) and source == "Tải CSV lên":
-            st.session_state["b_upload_ran"] = upload_key
+        # Ràng buộc bổ sung (CT1, CT4) của bộ dữ liệu, đặt trước nút chạy
+        from app.constraints_ui import constraints_section
+        last_folder, last_result = st.session_state.get("b_last_result", (None, None))
+        valid = constraints_section(folder, "B", "cc_b", last_result=last_result if last_folder == str(folder) else None)
+        if _run_button(folder, dataset, saved, config, disabled=not valid):
+            if source == "Tải CSV lên":
+                st.session_state["b_upload_ran"] = upload_key
+            if any(m["code"] == "X01" for m in st.session_state["b_last_result"][1]["messages"]):
+                st.rerun()
         comparison = comparison_controls(folder, config, defaults, problem="B", solver="cp-sat",
-                                         output_dir=output_dir / dataset / "objectives_b")
+                                         output_dir=saved.parent / "objectives_b", enabled=valid)
         if comparison:
             st.session_state["objective_pair_B"] = comparison
             st.session_state["open_objectives_B"] = True
@@ -253,16 +274,36 @@ def page_timetable_b(data_dir, output_dir):
             st.info(f"Chưa có kết quả cho {dataset}. Bấm nút trên để chạy solver.")
             return
     default = REFERENCE if source == "Mẫu toy_b tham chiếu" else saved
-    path = st.text_input("Đường dẫn timetable.json", str(default), key=f"b_path_{source}_{dataset}")
+    path_key = f"b_path_{source}_{dataset}"
+    if source == "Tải tệp Excel":
+        path_key += f"_{folder.parent.name}"
+    path = st.text_input("Đường dẫn timetable.json", str(default), key=path_key)
     try:
         timetable = read_timetable(path)
         if timetable.get("meta", {}).get("dataset") != dataset:
             raise ValueError("Bộ dữ liệu trong lịch khác bộ đang chọn.")
         st.write(f"Trạng thái B: {timetable.get('status')}")
         if timetable.get("status") not in ("OPTIMAL", "FEASIBLE"):
+            if timetable.get("status") == "UNKNOWN":
+                st.warning("Chưa tìm được lịch trong thời gian cho phép. Chưa thể kết luận vô nghiệm.")
+            elif timetable.get("status") == "INFEASIBLE":
+                st.warning("Bộ giải đã chứng minh vô nghiệm.")
             st.warning("Chưa có lời giải B hợp lệ để hiển thị.")
+            for message in timetable.get("messages", []):
+                if message["code"].startswith("X"):
+                    st.info(f"{message['code']} — {message['message']}")
             return
-        loaded = read_problem_b(str(folder), {**defaults, **timetable["meta"].get("config", {})}, [])
+        # Khôi phục cấu hình của lần chạy, độc lập với constraints.json hiện tại.
+        saved_config = timetable["meta"].get("config", {})
+        if not isinstance(saved_config, dict):
+            raise ValueError("Cấu hình lịch B không hợp lệ.")
+        cfg = load_config(None, [])
+        cfg.update(problem="B", strategy="single",
+                   allow_lecture_in_lab=saved_config.get("allow_lecture_in_lab", False),
+                   lab_reserve_ratio=saved_config.get("lab_reserve_ratio", 0.85))
+        if type(cfg["lab_reserve_ratio"]) not in (int, float) or not 0 < cfg["lab_reserve_ratio"] <= 1:
+            raise ValueError("Tỷ lệ sử dụng phòng máy không hợp lệ.")
+        loaded = read_problem_b(str(folder), cfg, [], with_constraints=False)
         if not loaded.ok:
             raise ValueError("Dữ liệu B không hợp lệ: " + "; ".join(m.message for m in loaded.messages if m.level == "error"))
         incidents = (timetable.get("reschedule") or {}).get("incidents", [])
@@ -272,7 +313,8 @@ def page_timetable_b(data_dir, output_dir):
             apply_incidents_b(loaded.instance, incidents, loaded.messages)
             if any(message.level == "error" for message in loaded.messages):
                 raise ValueError("Không áp dụng được dữ liệu sự cố trong lịch B.")
-        violations = validate_b(loaded.instance, timetable)
+        from src.saved_constraints import recheck
+        violations = recheck(loaded.instance, timetable, "B")
         selected_slot = show_heatmap(loaded.instance, {**timetable, "violations": violations}, problem="B")
         if violations:
             st.error("Lịch vi phạm ràng buộc cứng; không dùng lịch này.")
@@ -303,6 +345,8 @@ def page_timetable_b(data_dir, output_dir):
     st.download_button("Xuất Excel lịch B", export_excel_b(visible, loaded.instance.slots, kpi),
                        file_name="timetable.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="b_excel")
     st.caption("Phân tích hàng đợi và dự phòng phòng máy của lịch này: xem tab \"2. Phân tích phòng máy\".")
+    from app.constraints_ui import results_section
+    results_section(timetable)
 
 
 def page_objective_comparison_b():
@@ -328,7 +372,8 @@ def page_analysis_b(data_dir):
     if not active:
         st.info("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
         return
-    loaded = load_instance_b(str(Path(active.get("data_dir") or Path(data_dir) / active["dataset"])))
+    loaded = load_instance_b(str(Path(active.get("data_dir") or Path(data_dir) / active["dataset"])),
+                             with_constraints=False)
     if not loaded.ok:
         st.warning("Dữ liệu B không hợp lệ, không phân tích được.")
         return
@@ -404,7 +449,7 @@ def page_incident_b(data_dir, output_dir=None):
         st.caption("Mở một lịch B hợp lệ ở tab \"1. Xếp và xem lịch học tuần\" trước.")
         return
     data_path = Path(active.get("data_dir") or data_dir / active["dataset"])
-    instance = load_instance_b(str(data_path)).instance
+    instance = load_instance_b(str(data_path), with_constraints=False).instance
     sessions = active["timetable"]["sessions"]
     # Ca cụ thể, hoặc (thứ, None) là cả ngày
     slot_options = list(instance.slots) + [(d, None) for d in instance.days]
