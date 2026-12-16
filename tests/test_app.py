@@ -164,18 +164,19 @@ def test_toy_app_and_lookups(toy):
     assert view(app).metric[0].value == "OPTIMAL"
     assert any(s.value == "Tổng quan" for s in view(app).subheader)
     assert len(app.tabs) >= 4
-    assert set(view(app).dataframe[1].value["Chỉ số"]) == set(KPI_NOTES)
-    assert len(view(app).dataframe[0].value) == 6
+    details = next(box for box in view(app).expander if box.label == "Chỉ số chất lượng và điểm phạt")
+    assert set(details.dataframe[1].value["Chỉ số"]) == set(KPI_NOTES)
+    assert len(details.dataframe[0].value) == 6
     room = toy["sittings"][0]["rooms"][0]
     view(app).selectbox[0].select(room["room_id"]).run()
-    assert set(view(app).dataframe[3].value["Phòng"]) == {room["room_id"]}
+    assert set(tab(app, "Theo phòng").dataframe[0].value["Phòng"]) == {room["room_id"]}
     student = room["students"][0]
     view(app).text_input[1].set_value(student).run()
     expected = sum(student in r["students"] for s in toy["sittings"] for r in s["rooms"])
-    assert len(view(app).dataframe[4].value) == expected
+    assert len(tab(app, "Sinh viên").dataframe[0].value) == expected
     lecturer = room["proctors"][0]
     view(app).selectbox[1].select(lecturer).run()
-    assert all(lecturer in value.split(", ") for value in view(app).dataframe[5].value["Giám thị"])
+    assert all(lecturer in value.split(", ") for value in tab(app, "Giám thị").dataframe[0].value["Giám thị"])
     view(app).text_input[1].set_value("KHONG_TON_TAI").run()
     assert any("Không tìm thấy" in info.value for info in app.info)
     assert not app.exception
@@ -223,7 +224,9 @@ def test_upload_takes_priority_over_path(toy):
     assert not app.exception
     assert view(app).metric[0].value == "FEASIBLE"
     assert not app.error
-    assert "Không áp dụng" in view(app).dataframe[1].value.loc[2, "Giá trị"]
+    details = next(box for box in view(app).expander if box.label == "Chỉ số chất lượng và điểm phạt")
+    kpis = details.dataframe[1].value.set_index("Chỉ số")
+    assert "Không áp dụng" in kpis.loc["avg_gap_days", "Giá trị"]
 
 
 def test_calendar_has_four_periods_and_repeats_two_period_exam(toy):
@@ -499,6 +502,7 @@ def test_compare_tab_ui_identical(toy, tmp_path):
     assert not app.exception
 
     # Tìm ô nhập đường dẫn Lịch A và Lịch B
+    app.radio(key="cmp_mode").set_value("Tải file hoặc nhập đường dẫn").run()
     path_a = next(t for t in app.text_input if t.label == "Đường dẫn lịch A")
     path_b = next(t for t in app.text_input if t.label == "Đường dẫn lịch B")
 
@@ -518,6 +522,7 @@ def test_compare_tab_ui_with_diff(toy, tmp_path):
     mod_path.write_text(json.dumps(modified), encoding="utf-8")
 
     app = AppTest.from_file(str(APP), default_timeout=15).run()
+    app.radio(key="cmp_mode").set_value("Tải file hoặc nhập đường dẫn").run()
     path_a = next(t for t in app.text_input if t.label == "Đường dẫn lịch A")
     path_b = next(t for t in app.text_input if t.label == "Đường dẫn lịch B")
 

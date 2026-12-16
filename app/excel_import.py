@@ -15,19 +15,30 @@ XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 def excel_input(problem, data_dir, config_path=None):
     key = f"excel_{problem}"
     demo_dir = data_dir / ("toy_b" if problem == "B" else "toy")
-    st.download_button("Tải mẫu Excel", workbook_bytes(problem, demo_dir),
-                       file_name=f"mau_xep_lich_{problem}.xlsx", mime=XLSX_MIME, key=f"{key}_template")
     dataset = "test2" if problem == "B" else "exam12"
     sample = data_dir / dataset / f"{dataset}.xlsx"
-    if sample.is_file():
-        st.download_button(f"Tải bộ Excel {dataset} để thử", sample.read_bytes(),
-                           file_name=sample.name, mime=XLSX_MIME, key=f"{key}_sample")
+    sample_name = "Test2" if problem == "B" else "Exam_12"
+    use_sample = sample.is_file() and st.radio(
+        "Tệp Excel đầu vào", ["Tải tệp của bạn", f"Dùng bộ mẫu {sample_name}"],
+        horizontal=True, key=f"{key}_source",
+    ) == f"Dùng bộ mẫu {sample_name}"
+    if use_sample:
+        content = sample.read_bytes()
+    else:
+        uploaded = st.file_uploader(f"Tải tệp Excel bài {problem}", type=["xlsx"], key=f"{key}_upload")
+    with st.expander("Tải biểu mẫu và dữ liệu mẫu"):
+        st.download_button("Tải mẫu Excel", workbook_bytes(problem, demo_dir),
+                           file_name=f"mau_xep_lich_{problem}.xlsx", mime=XLSX_MIME, key=f"{key}_template")
+        if sample.is_file():
+            st.download_button(f"Tải bộ Excel {dataset} để thử", sample.read_bytes(),
+                               file_name=sample.name, mime=XLSX_MIME, key=f"{key}_sample")
+    if not use_sample:
+        if uploaded is None:
+            return None
+        content = uploaded.getvalue()
+    if use_sample or (sample.is_file() and content == sample.read_bytes()):
         st.caption("Exam_12 dùng giám thị mô phỏng và ánh xạ khung thi gốc sang ca nội bộ." if problem == "A" else
                    "Test2 dùng mô hình phòng và ca của dự án. Danh sách phòng cấm theo môn chưa được áp dụng.")
-    uploaded = st.file_uploader(f"Tải tệp Excel bài {problem}", type=["xlsx"], key=f"{key}_upload")
-    if uploaded is None:
-        return None
-    content = uploaded.getvalue()
     digest = hashlib.sha256(content).hexdigest()
     previous = st.session_state.get(key)
     if previous is None or previous[0] != digest:

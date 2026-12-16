@@ -55,6 +55,7 @@ def show_heatmap(instance, schedule, *, problem):
                       horizontal=True, key=f"heatmap_metric_{problem}")
     daily = metric == "multi_exam_day"
     rows = _heatmap_rows(grid, metric)
+    st.caption("Chọn một ngày để lọc lịch." if daily else "Chọn một ô để xem lịch của ngày và ca đó.")
     selection = st.vega_lite_chart({
         "data": {"values": rows},
         "height": {"step": 32},
@@ -81,7 +82,7 @@ def show_heatmap(instance, schedule, *, problem):
         st.caption(f"Ngưỡng phòng máy: {rho:.0%}, làm tròn xuống theo số phòng rảnh; vượt ngưỡng tô đỏ.")
     elif metric in ("students", "lecturers", "multi_exam_day"):
         st.caption("Màu thể hiện tải tương đối so với ô đông nhất của chỉ số này; số người xem khi rê chuột.")
-    st.caption("Rê chuột để xem chi tiết. Chọn ô để lọc lưới lịch; nhấp đúp để bỏ lọc. Viền đỏ là vi phạm cứng.")
+    st.caption("Rê chuột để xem chi tiết. Nhấp đúp để bỏ lọc. Viền đỏ đánh dấu vi phạm cứng.")
     if not selection.selection.get("slot"):
         return None
     picked = selection.selection["slot"][0]
@@ -90,5 +91,5 @@ def show_heatmap(instance, schedule, *, problem):
         return None
     period = None if daily else picked["period"]
     scope = "cả ngày" if daily else f"ca {period}"
-    st.caption(f"Đang lọc lưới lịch: {_day_label(day)} · {scope}.")
+    st.info(f"Đang lọc lưới lịch: {_day_label(day)} · {scope}.")
     return day, period

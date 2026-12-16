@@ -259,36 +259,37 @@ def _show_data_preview(load_result):
     cols[3].metric("Số ca", num_slots)
     cols[4].metric("Số giám thị", num_proctors)
 
-    # Bảng môn thi
-    st.markdown("Bảng môn thi")
-    course_data = []
-    for c in instance.courses.values():
-        course_data.append({
-            "Mã môn": c.course_id,
-            "Tên môn": c.name,
-            "Hình thức": "Thi viết" if c.exam_type == "written" else "Thi máy",
-            "Thời lượng (phút)": c.duration_min,
-            "Số SV": len(c.students),
-            "Số lượt tối đa": c.max_sittings,
-        })
-    st.dataframe(course_data, hide_index=True, width="stretch")
+    with st.expander("Chi tiết môn thi và phòng"):
+        # Bảng môn thi
+        st.markdown("Bảng môn thi")
+        course_data = []
+        for c in instance.courses.values():
+            course_data.append({
+                "Mã môn": c.course_id,
+                "Tên môn": c.name,
+                "Hình thức": "Thi viết" if c.exam_type == "written" else "Thi máy",
+                "Thời lượng (phút)": c.duration_min,
+                "Số SV": len(c.students),
+                "Số lượt tối đa": c.max_sittings,
+            })
+        st.dataframe(course_data, hide_index=True, width="stretch")
 
-    # Bảng phòng
-    st.markdown("Bảng phòng")
-    room_data = []
-    for r in instance.rooms.values():
-        room_data.append({
-            "Mã phòng": r.room_id,
-            "Tên phòng": r.name,
-            "Loại": "Phòng thường" if r.room_type == "normal" else "Phòng máy",
-            "Sức chứa khi thi": r.exam_capacity,
-        })
-    st.dataframe(room_data, hide_index=True, width="stretch")
+        # Bảng phòng
+        st.markdown("Bảng phòng")
+        room_data = []
+        for r in instance.rooms.values():
+            room_data.append({
+                "Mã phòng": r.room_id,
+                "Tên phòng": r.name,
+                "Loại": "Phòng thường" if r.room_type == "normal" else "Phòng máy",
+                "Sức chứa khi thi": r.exam_capacity,
+            })
+        st.dataframe(room_data, hide_index=True, width="stretch")
 
 
 def _config_form():
     """Trả về cấu hình, cờ hợp lệ và cấu hình mặc định dùng cho các preset."""
-    st.subheader("Cấu hình")
+    st.subheader("Mục tiêu và thời gian xếp lịch")
     # Giá trị mặc định lấy từ configs/default.json (khóa thiếu được điền theo src.config.DEFAULT_CONFIG)
     config_file = CONFIGS_DIR / "default.json"
     defaults = load_config(str(config_file) if config_file.exists() else None, [])
@@ -305,6 +306,7 @@ def _config_form():
         )
         cfg["time_limit_sec"] = time_limit
 
+    with st.expander("Thiết lập giám thị và thuật toán"):
         forbid = st.checkbox(
             "forbid_own_course (cấm coi thi môn mình dạy)",
             value=defaults["forbid_own_course"],
@@ -363,10 +365,7 @@ def _write_temp_config(cfg):
 
 def page_input():
     """Trang nhập dữ liệu và chạy xếp lịch."""
-    st.header("Nhập dữ liệu và xếp lịch")
-
-    # Bước 1: Chọn dữ liệu
-    st.subheader("Chọn dữ liệu")
+    st.header("Chọn dữ liệu lịch thi")
     source = st.radio(
         "Nguồn dữ liệu",
         ["Bộ dữ liệu có sẵn", "Tải lên file CSV", "Tải tệp Excel"],
@@ -431,15 +430,16 @@ def page_input():
     cfg, config_valid, defaults = _config_form()
 
     # Bước 4b: Chọn solver
-    solver_choice = st.radio(
-        "Solver",
-        ["CP-SAT (mặc định)", "PuLP", "Xếp tham lam (đối chứng)"],
-        horizontal=True,
-        help="CP-SAT (Google OR-Tools) là solver chính. PuLP (CBC) là solver đối chứng: chậm hơn nhiều, "
-             "chỉ hỗ trợ chiến lược single và thường không giải được bộ medium trong giới hạn thời gian. "
-             "Xếp tham lam (src/baseline.py) không tối ưu, dùng để so sánh: lưu ra baseline.json, rồi so với "
-             "schedule.json của CP-SAT ở tab So sánh hai lịch.",
-    )
+    with st.expander("Chọn bộ giải"):
+        solver_choice = st.radio(
+            "Solver",
+            ["CP-SAT (mặc định)", "PuLP", "Xếp tham lam (đối chứng)"],
+            horizontal=True,
+            help="CP-SAT (Google OR-Tools) là solver chính. PuLP (CBC) là solver đối chứng: chậm hơn nhiều, "
+                 "chỉ hỗ trợ chiến lược single và thường không giải được bộ medium trong giới hạn thời gian. "
+                 "Xếp tham lam (src/baseline.py) không tối ưu, dùng để so sánh: lưu ra baseline.json, rồi so với "
+                 "schedule.json của CP-SAT ở tab So sánh hai lịch.",
+        )
     solver = ("cp-sat" if solver_choice.startswith("CP-SAT")
               else "pulp" if solver_choice == "PuLP" else "baseline")
     if solver == "pulp" and (cfg.get("strategy") in ("two_phase", "lns") or cfg.get("seeds")):
@@ -500,6 +500,11 @@ def page_input():
     if "run_summary" in st.session_state and st.session_state.get("run_data_dir") == data_dir:
         kind, text = st.session_state["run_summary"]
         {"success": st.success, "warning": st.warning, "error": st.error}[kind](text)
+        if st.session_state.get("schedule_result"):
+            def open_result():
+                st.session_state["a_workflow"] = "2. Xem kết quả"
+
+            st.button("Xem kết quả vừa chạy", on_click=open_result, key="a_open_latest")
 
 
 def _run_summary(schedule, out_path):
@@ -582,11 +587,14 @@ def show_schedule(schedule, data_dir=None):
     status = schedule["status"]
     cols = st.columns(4)
     cols[0].metric("Trạng thái", status, help=status_note(schedule))
-    cols[1].metric("Giá trị mục tiêu", format_value(schedule.get("objective")), help="Tổng điểm phạt đã nhân trọng số; càng nhỏ càng tốt.")
-    cols[2].metric("Cận dưới tốt nhất", format_value(schedule.get("best_bound")), help="Cận dưới solver chứng minh được; bằng mục tiêu khi tối ưu.")
+    cols[1].metric("Lượt thi", len(schedule["sittings"]) if schedule.get("sittings") else "—")
+    cols[2].metric("Sinh viên thi dồn", format_value((schedule.get("kpi") or {}).get("students_multi_exam_day")), help="Số sinh viên có ít nhất hai môn thi trong cùng một ngày.")
     cols[3].metric("Thời gian giải (giây)", format_value(schedule.get("solve_time_sec")), help=KPI_NOTES["solve_time_sec"])
     (st.success if status == "OPTIMAL" else st.info if status == "FEASIBLE" else st.error)(status_note(schedule))
-    show_messages(schedule)
+    messages = schedule.get("messages") or []
+    needs_attention = bool(schedule.get("violations")) or any(m.get("level") in ("error", "warning") for m in messages)
+    with st.expander("Chi tiết kiểm tra lịch", expanded=needs_attention):
+        show_messages(schedule)
     if status not in ("OPTIMAL", "FEASIBLE"):
         return
 
@@ -596,17 +604,6 @@ def show_schedule(schedule, data_dir=None):
             selected_slot = _show_schedule_heatmap(schedule, data_dir)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             st.warning(f"Không tính được bản đồ nhiệt: {exc}")
-    st.subheader("Điểm phạt A-S1 đến A-S6")
-    penalties = schedule.get("penalties") or {}
-    st.caption("Điểm phạt chưa nhân trọng số; không phải phần đóng góp trực tiếp vào giá trị mục tiêu.")
-    st.dataframe([{"Chỉ số": key, "Giá trị": format_value(penalties.get(key)), "Ghi chú": note}
-                  for key, note in PENALTY_NOTES.items()], hide_index=True, width="stretch")
-    st.subheader("Toàn bộ KPI")
-    kpi = schedule.get("kpi") or {}
-    st.dataframe([{"Chỉ số": key, "Giá trị": format_value(kpi.get(key), key in ("room_utilization_normal", "room_utilization_lab", "seat_fill_rate")), "Ghi chú": note}
-                  for key, note in KPI_NOTES.items()], hide_index=True, width="stretch")
-    st.caption("Không áp dụng / chưa có: giá trị null hoặc thiếu trong file; không được coi là 0.")
-
     sittings = schedule.get("sittings") or []
     if not sittings:
         st.info("File không có lượt thi để hiển thị.")
@@ -639,6 +636,19 @@ def show_schedule(schedule, data_dir=None):
     simulated = (schedule.get("meta") or {}).get("simulated_proctors")
     st.download_button("Xuất Excel", data=export_excel(sittings, simulated), file_name="lich_thi.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    with st.expander("Chỉ số chất lượng và điểm phạt"):
+        st.write(f"Điểm mục tiêu **{format_value(schedule.get('objective'))}** · Cận dưới **{format_value(schedule.get('best_bound'))}**")
+        st.subheader("Điểm phạt A-S1 đến A-S6")
+        penalties = schedule.get("penalties") or {}
+        st.caption("Điểm phạt chưa nhân trọng số; không phải phần đóng góp trực tiếp vào giá trị mục tiêu.")
+        st.dataframe([{"Chỉ số": key, "Giá trị": format_value(penalties.get(key)), "Ghi chú": note}
+                      for key, note in PENALTY_NOTES.items()], hide_index=True, width="stretch")
+        st.subheader("Toàn bộ KPI")
+        kpi = schedule.get("kpi") or {}
+        st.dataframe([{"Chỉ số": key, "Giá trị": format_value(kpi.get(key), key in ("room_utilization_normal", "room_utilization_lab", "seat_fill_rate")), "Ghi chú": note}
+                      for key, note in KPI_NOTES.items()], hide_index=True, width="stretch")
+        st.caption("Không áp dụng / chưa có: giá trị null hoặc thiếu trong file; không được coi là 0.")
+
     from app.constraints_ui import results_section
     results_section(schedule)
 
@@ -1297,8 +1307,7 @@ def page_experiments():
 def main():
     st.set_page_config(page_title="Xếp lịch phòng thi và phòng máy", layout="wide")
     st.title("Hệ thống xếp lịch phòng thi và phòng máy")
-    st.caption("A. Lịch thi cuối kỳ  ·  B. Lịch học tuần có phòng máy  ·  Thực nghiệm. "
-               "Trong mỗi phần, các tab đi theo thứ tự làm việc: nhập, xếp, xem, so sánh, xử lý sự cố.")
+    st.caption("Chọn Lịch thi để xếp môn thi theo ngày, hoặc Lịch học tuần để phân lớp vào phòng theo từng ca.")
 
     from app.timetable_b import page_analysis_b, page_incident_b, page_objective_comparison_b, page_timetable_b
     from app.experiments_b import page_experiments_b

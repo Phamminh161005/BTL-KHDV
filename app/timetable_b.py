@@ -206,6 +206,7 @@ def _run_button(folder, dataset, saved, config, disabled=False):
 def page_timetable_b(data_dir, output_dir):
     config_path = ROOT / "configs" / "problem_b.json"
     defaults = load_config(str(config_path) if config_path.is_file() else None, [])
+    st.header("Xếp lịch học theo tuần")
     source = st.radio("Nguồn lịch B", SOURCES, key="b_source", horizontal=True)
     st.session_state.pop("b_active", None)
     if source == "Tải tệp Excel":
@@ -282,7 +283,13 @@ def page_timetable_b(data_dir, output_dir):
         timetable = read_timetable(path)
         if timetable.get("meta", {}).get("dataset") != dataset:
             raise ValueError("Bộ dữ liệu trong lịch khác bộ đang chọn.")
-        st.write(f"Trạng thái B: {timetable.get('status')}")
+        status = timetable.get("status")
+        if status == "OPTIMAL":
+            st.info("OPTIMAL · Bộ giải đã chứng minh lịch tối ưu theo mục tiêu và các ràng buộc đã chọn.")
+        elif status == "FEASIBLE":
+            st.info("FEASIBLE · Bộ giải đã tìm được lịch. Mức tối ưu còn chưa xác định.")
+        else:
+            st.write(f"Trạng thái B: {status}")
         if timetable.get("status") not in ("OPTIMAL", "FEASIBLE"):
             if timetable.get("status") == "UNKNOWN":
                 st.warning("Chưa tìm được lịch trong thời gian cho phép. Chưa thể kết luận vô nghiệm.")
@@ -336,12 +343,19 @@ def page_timetable_b(data_dir, output_dir):
                and (filters[1] == "Tất cả" or s["lecturer_id"] == filters[1])
                and (filters[2] == "Tất cả" or filters[2] in s["groups"])
                and (selected_slot is None or (s["weekday"], s["period"]) == selected_slot)]
-    st.metric("Buổi học đang hiển thị", len(visible))
-    st.dataframe(weekly_rows(visible, loaded.instance.slots, selected_slot), hide_index=True, width="stretch")
-    st.dataframe([{**s, "groups": ", ".join(s["groups"])} for s in visible], hide_index=True, width="stretch")
+    counts = st.columns(3)
+    counts[0].metric("Buổi học đang hiển thị", len(visible), border=True)
+    counts[1].metric("Tổng buổi trong tuần", len(sessions), border=True)
+    counts[2].metric("Phòng trong lịch đang xem", len({s["room_id"] for s in visible}), border=True)
+    week = weekly_rows(visible, loaded.instance.slots, selected_slot)
+    lines = max((cell.count("\n") + 1 for row in week for cell in row.values()), default=1)
+    st.dataframe(week, hide_index=True, width="stretch", row_height=16 + 20 * min(lines, 4))
+    with st.expander("Danh sách buổi học theo bộ lọc", expanded=selected_slot is not None):
+        st.dataframe([{**s, "groups": ", ".join(s["groups"])} for s in visible], hide_index=True, width="stretch")
     st.caption("KPI tính trên toàn lịch; bộ lọc chỉ áp dụng lưới, danh sách và các buổi xuất Excel.")
-    st.dataframe([{"KPI": k, "Giá trị": "Không áp dụng" if v is None else f"{v:.2%}" if k in RATIOS else str(v),
-                   "Ý nghĩa dịch vụ": KPI_NOTES_B[k]} for k, v in kpi.items()], hide_index=True)
+    with st.expander("Chỉ số chất lượng của toàn lịch"):
+        st.dataframe([{"KPI": k, "Giá trị": "Không áp dụng" if v is None else f"{v:.2%}" if k in RATIOS else str(v),
+                       "Ý nghĩa dịch vụ": KPI_NOTES_B[k]} for k, v in kpi.items()], hide_index=True)
     st.download_button("Xuất Excel lịch B", export_excel_b(visible, loaded.instance.slots, kpi),
                        file_name="timetable.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="b_excel")
     st.caption("Phân tích hàng đợi và dự phòng phòng máy của lịch này: xem tab \"2. Phân tích phòng máy\".")
