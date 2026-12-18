@@ -1,26 +1,44 @@
-% Trang bìa. Điền họ tên đầy đủ, mã sinh viên, mã lớp học phần.
+% Bố cục tham khảo và logo UET: https://github.com/DoHaiSon/Graduate_Thesis
 \begin{titlepage}
+  \AddToHookNext{shipout/background}{%
+    \put(2.8cm,-1.8cm){%
+      \setlength{\fboxsep}{0pt}%
+      \setlength{\fboxrule}{3pt}%
+      \raisebox{-\height}{\fbox{%
+        \rule{0pt}{\dimexpr\paperheight-3.6cm-2\fboxrule\relax}%
+        \rule{\dimexpr\paperwidth-4.6cm-2\fboxrule\relax}{0pt}}}%
+    }%
+  }
   \centering
-  {\large ĐẠI HỌC QUỐC GIA HÀ NỘI\\
-  \textbf{TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}\par}
-  \vspace{1cm}
-  % \includegraphics[width=3cm]{logo-uet}\par
+  \setstretch{1}
+  \vspace*{0.45cm}
+  {\fontsize{13}{19}\selectfont\bfseries
+    ĐẠI HỌC QUỐC GIA HÀ NỘI\\
+    TRƯỜNG ĐẠI HỌC CÔNG NGHỆ\par}
+  \vspace{1.55cm}
+  \includegraphics[width=0.2\linewidth]{UET_logo.jpg}\par
+  \vspace{1.45cm}
+  {\fontsize{14}{21}\selectfont\bfseries
+    BÁO CÁO BÀI TẬP LỚN\\
+    MÔN KHOA HỌC DỊCH VỤ\par}
+  \vspace{1.15cm}
+  {\fontsize{18}{26}\selectfont\bfseries
+    HỆ THỐNG XẾP LỊCH PHÒNG THI\\
+    VÀ PHÒNG MÁY HỌC PHẦN\par}
   \vspace{2cm}
-  {\Large BÁO CÁO BÀI TẬP LỚN\\
-  MÔN KHOA HỌC DỊCH VỤ\par}
-  \vspace{1.5cm}
-  {\LARGE\bfseries HỆ THỐNG XẾP LỊCH PHÒNG THI\\VÀ PHÒNG MÁY HỌC PHẦN\par}
-  \vspace{2cm}
-  \begin{tabular}{ll}
-    Giảng viên hướng dẫn: & ThS.Phạm Thị Quỳnh Trang \\
-    Nhóm sinh viên:       & 23020118 Phạm Văn Minh \\
-                          & 23020109 Tôn Thiện Khỏe \\
-                          & 23020094 Vũ Văn Mạnh \\
-  \end{tabular}\par
-  \vspace{1.2cm}
-  {\large Mã nguồn dự án\par}
-  \vspace{0.2cm}
-  \url{https://github.com/Phamminh161005/BTL-KHDV}\par
+  {\fontsize{13}{18}\selectfont
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{@{}llr@{}}
+      \textbf{Giảng viên hướng dẫn} & \multicolumn{2}{l@{}}{ThS. Phạm Thị Quỳnh Trang} \\[0.4em]
+      \textbf{Nhóm sinh viên} & Phạm Văn Minh  & 23020118 \\
+                              & Tôn Thiện Khỏe & 23020109 \\
+                              & Vũ Văn Mạnh    & 23020094 \\
+    \end{tabular}\par}
+  \vspace{1.55cm}
+  {\fontsize{12}{16}\selectfont\textbf{Mã nguồn dự án}\par}
+  \vspace{0.18cm}
+  {\large\url{https://github.com/Phamminh161005/BTL-KHDV}\par}
   \vfill
-  {Hà Nội, tháng 12 năm 2026\par}
+  {\fontsize{12}{16}\selectfont\bfseries HÀ NỘI, THÁNG 12 NĂM 2026\par}
+  \vspace*{0.4cm}
 \end{titlepage}
