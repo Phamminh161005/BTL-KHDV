@@ -52,11 +52,11 @@ Giá trị dịch vụ được hình thành từ sự phối hợp giữa ngư�
 Gói dịch vụ được tổ chức thành ba nhóm chức năng liên kết với nhau:
 \begin{enumerate}
     \item Dịch vụ cốt lõi: tạo lịch thi cuối kỳ và lịch phòng học, phòng máy theo tuần, bảo đảm các điều kiện bắt buộc trong phạm vi mô hình và cải thiện chất lượng theo hàm mục tiêu.
-    \item Dịch vụ hỗ trợ: tiếp nhận dữ liệu CSV, kiểm tra dữ liệu, cấu hình bộ giải, kiểm tra lời giải độc lập, tính KPI, tra cứu lịch, so sánh phương án và xuất kết quả. Các chức năng này giúp lịch được giải thích, kiểm chứng và sử dụng tiếp trong công việc quản lý.
+    \item Dịch vụ hỗ trợ gồm nhập CSV hoặc Excel, kiểm tra và đối chiếu dữ liệu nguồn, cấu hình ràng buộc theo mẫu, chọn mục tiêu ưu tiên, kiểm tra lời giải, trình bày KPI và bản đồ nhiệt, so sánh và xuất lịch.
     \item Dịch vụ phục hồi: tiếp nhận sự cố, cập nhật khả năng sử dụng nguồn lực, xếp lại và thống kê mức thay đổi. Mục đích là khôi phục lịch hợp lệ đồng thời hạn chế xáo trộn đối với các bên liên quan.
 \end{enumerate}
 
-Các phương tiện hỗ trợ gồm phòng học, phòng máy và đội ngũ giảng viên; các nguồn lực thông tin gồm dữ liệu CSV, cấu hình JSON và lịch đã lưu. Lợi ích trực tiếp là có phương án phân bổ nguồn lực và thông tin đánh giá đi kèm. Lợi ích gián tiếp kỳ vọng là giảm công sức điều chỉnh thủ công, tăng tính minh bạch và hỗ trợ người vận hành giải thích quyết định xếp lịch. Những lợi ích kỳ vọng này cần được kiểm chứng bằng thực nghiệm hoặc khảo sát khi triển khai, không được xem là kết quả đã đo lường của dự án.
+Các phương tiện hỗ trợ gồm phòng học, phòng máy và đội ngũ giảng viên. Nguồn lực thông tin gồm bảng dữ liệu đầu vào, cấu hình JSON và lịch đã lưu. Lợi ích trực tiếp là có phương án phân bổ nguồn lực và thông tin đánh giá đi kèm. Mức giảm công sức điều chỉnh thủ công và khả năng giải thích quyết định xếp lịch cần được đánh giá thêm khi vận hành thực tế.
 
 \subsection{Điểm tiếp xúc và ranh giới dịch vụ}
 
@@ -85,20 +85,20 @@ Quy trình bắt đầu khi người vận hành đã có dữ liệu của đ�
         \toprule
         Giai đoạn & Hành động của người vận hành & Tương tác nhìn thấy & Xử lý phía sau và bằng chứng \\
         \midrule
-        Chuẩn bị & Chọn bài toán, bộ dữ liệu hoặc tải CSV & Các lựa chọn dữ liệu và thông báo tiếp nhận & Đọc dữ liệu, tạo cấu trúc bài toán; lưu thông tin nguồn dữ liệu \\
+        Chuẩn bị & Chọn bài toán và bộ dữ liệu hoặc tải CSV, Excel & Lựa chọn nguồn dữ liệu và mẫu Excel theo bài toán & Đọc và chuẩn hóa dữ liệu đầu vào \\
         \addlinespace
-        Kiểm tra & Xem và sửa dữ liệu khi có lỗi & Danh sách lỗi, cảnh báo và thông tin & Kiểm tra định dạng, liên kết và một số điều kiện cần về nguồn lực \\
+        Kiểm tra & Sửa lỗi và xác nhận đối chiếu Excel với nguồn & Vị trí lỗi, chênh lệch theo môn hoặc lớp và trạng thái đối chiếu & Kiểm tra định dạng, mã tham chiếu và một số điều kiện cần về nguồn lực \\
         \addlinespace
-        Cấu hình & Chọn tham số và yêu cầu chạy & Các tùy chọn được giao diện cung cấp, trạng thái xử lý & Lập mô hình, thiết lập trọng số và giới hạn thời gian; gọi bộ giải \\
+        Cấu hình & Chọn ràng buộc, mục tiêu ưu tiên và yêu cầu chạy & Biểu mẫu, đề xuất từ câu tiếng Việt nếu đã bật và trạng thái xử lý & Kiểm tra tham số, lập mô hình và gọi bộ giải với trọng số đã chọn \\
         \addlinespace
-        Kiểm chứng & Xem trạng thái và chất lượng lịch & Trạng thái giải, thông báo, KPI và lịch khi hợp lệ & Kiểm tra ràng buộc cứng, tính lại điểm phạt và KPI từ kết quả \\
+        Kiểm chứng & Xem trạng thái và chất lượng lịch & Chẩn đoán khi vô nghiệm hoặc KPI, bản đồ nhiệt và lịch khi có kết quả & Kiểm tra ràng buộc cứng, tính lại điểm phạt và KPI từ kết quả \\
         \addlinespace
         Chuyển giao & Tra cứu, so sánh và xuất lịch & Lịch theo đối tượng, bảng kết quả và tệp xuất & Lưu kết quả JSON; tạo dữ liệu xuất phục vụ rà soát và sử dụng tiếp \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Điểm kiểm soát đầu tiên là chất lượng dữ liệu. Các lỗi như thiếu trường bắt buộc, tham chiếu mã không tồn tại hoặc thiếu sức chứa rõ ràng cần được phát hiện trước khi lập mô hình. Tuy nhiên, vượt qua bước kiểm tra đầu vào chỉ cho biết chưa phát hiện trở ngại ở các phép kiểm tra đã thực hiện, không chứng minh rằng toàn bộ bài toán có lời giải.
+Điểm kiểm soát đầu tiên là chất lượng dữ liệu. Thiếu trường bắt buộc hoặc dùng mã tham chiếu không tồn tại sẽ chặn chạy. Với Excel, trạng thái đủ điều kiện để chạy và trạng thái đã đối chiếu với nguồn được hiển thị riêng. Chẳng hạn, tệp có 68 lượt đăng ký hợp lệ cho một môn vẫn có thể thiếu hai lượt so với nguồn. Cảnh báo chênh lệch cho phép chạy thử và giữ trạng thái đối chiếu ở mức chưa xác nhận.
 
 Điểm kiểm soát thứ hai là trạng thái giải và kết quả kiểm tra độc lập. Các trạng thái cần được diễn giải nhất quán:
 \begin{itemize}
@@ -109,7 +109,7 @@ Quy trình bắt đầu khi người vận hành đã có dữ liệu của đ�
     \item \code{INPUT\_ERROR}: dữ liệu hoặc cấu hình không đáp ứng yêu cầu để tiếp tục xử lý.
 \end{itemize}
 
-Chỉ lịch vượt qua kiểm tra ràng buộc cứng mới đủ điều kiện chuyển sang bước sử dụng. Nếu không có lịch, dịch vụ vẫn cần cung cấp trạng thái và thông báo có ích cho việc sửa dữ liệu hoặc điều chỉnh nguồn lực. Thông tin chẩn đoán chỉ hỗ trợ nhận diện nhóm nguyên nhân, không nhất thiết là một giải thích đầy đủ hay duy nhất cho mọi trường hợp không khả thi.
+Chỉ lịch vượt qua kiểm tra ràng buộc cứng mới đủ điều kiện chuyển sang bước sử dụng. Khi bộ giải chứng minh vô nghiệm, chẩn đoán có thể chỉ ra nhóm nguyên nhân thuộc dữ liệu hoặc mã các ràng buộc bổ sung liên quan. Nếu hết ngân sách chẩn đoán, giao diện báo kết quả còn sơ bộ để giáo vụ cân nhắc trước khi điều chỉnh quy tắc.
 
 \subsection{Quy trình xử lý sự cố và xếp lại lịch}
 \label{subsec:blueprint-su-co}
@@ -140,7 +140,7 @@ Quy trình phục hồi bắt đầu từ một lịch gốc cùng dữ liệu t
 
 Khác với tạo lịch từ đầu, phục hồi dịch vụ phải xem xét cả chất lượng lịch và chi phí thay đổi. Một phương án có điểm phạt thấp hơn nhưng làm nhiều sinh viên đổi ca hoặc nhiều giảng viên đổi nhiệm vụ có thể không phù hợp trong giai đoạn lịch đã được công bố. Do đó, mô hình xếp lại bổ sung chi phí thay đổi bên cạnh mục tiêu chất lượng ban đầu.
 
-Hệ thống ưu tiên thử xếp lại cục bộ, giữ nguyên phần lịch ngoài phạm vi đang mở. Nếu chưa tìm được lời giải, phạm vi được mở rộng. Khi còn thời gian, hệ thống tìm kiếm trên toàn lịch và so sánh tổng chi phí chất lượng cộng chi phí thay đổi để chọn phương án. Cách tổ chức này không bảo đảm luôn giữ nguyên mọi phần lịch không bị ảnh hưởng trực tiếp, nhưng tạo cơ chế hạn chế xáo trộn thay vì mặc định giải lại hoàn toàn từ đầu.
+Hệ thống ưu tiên thử xếp lại cục bộ, giữ nguyên phần lịch ngoài phạm vi đang mở. Nếu chưa tìm được lời giải, phạm vi được mở rộng. Khi còn thời gian, hệ thống tìm kiếm trên toàn lịch và so sánh tổng điểm phạt chất lượng cộng chi phí thay đổi để chọn phương án. Trọng số mặc định phạt dời ca cao hơn chỉ đổi phòng. Việc khóa thủ công từng lượt thi hoặc buổi học đã chốt vẫn là phần cần bổ sung.
 
 Việc không xếp được trong một phạm vi cục bộ không đủ để kết luận toàn bài toán vô nghiệm. Nếu hết thời gian mà chưa tìm thấy lịch mới, hệ thống phải thông báo rõ và không coi lịch gốc là đã được khắc phục; lịch đó có thể vẫn xung đột với sự cố vừa khai báo. Việc bổ sung nguồn lực hoặc thay đổi yêu cầu thuộc quyết định của người vận hành, không phải hành động tự động nới lỏng ràng buộc cứng để công bố lịch sai.
 

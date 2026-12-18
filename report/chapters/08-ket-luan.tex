@@ -1,4 +1,11 @@
-% Chương 8. Phụ trách: Minh (MINH-8)
-
+% Chương 8. Phụ trách: Minh
 \chapter{Kết luận}
 \label{ch:ket-luan}
+
+Đề tài xây dựng hai mô hình hỗ trợ giáo vụ lập lịch thi cuối kỳ và bố trí lớp học theo tuần. Mô hình lịch thi gắn từng sinh viên với lượt thi, phòng và đội coi thi. Mô hình lịch tuần phân bổ từng buổi theo sức chứa, loại phòng, lịch giảng viên và nhóm lớp bắt buộc. Bộ kiểm định độc lập kiểm tra lại các phân công sau khi dựng lịch.
+
+Kết quả thực nghiệm cho thấy chiến lược giải cần phù hợp với quy mô và mục đích sử dụng. Trên bộ lịch thi 60 môn, hai pha đạt thời gian trung bình 242,6 giây và điểm phạt trung bình thấp hơn một pha khoảng 10,9\%. Cả ba lượt hai pha đều tìm được lịch khả thi, với khoảng cách tới tối ưu còn chưa xác định chính xác. Trên bộ lịch tuần 120 lớp, cả ba lượt đều chứng minh tối ưu trong dưới 10 giây. Sáu kịch bản sửa lịch thi cho kết quả hợp lệ trong dưới 48 giây và giữ được ca thi.
+
+Giá trị của các cải tiến thể hiện ở những quyết định giáo vụ có thể kiểm tra. Trước khi xếp, người vận hành đối chiếu số liệu Excel, khai báo quy tắc theo mẫu hoặc xác nhận đề xuất từ câu tiếng Việt. Nếu quy tắc xung đột, kết quả chẩn đoán giúp xác định điều kiện cần xem lại. Khi có nhiều lịch khả thi, bảng so sánh và bản đồ nhiệt cho thấy chi phí của từng lựa chọn. Trên bộ thử 30 môn, ưu tiên sinh viên giúp giảm 16 người thi dồn với chi phí thêm 18 lượt thi so với cấu hình cân bằng.
+
+Hai bộ công khai cho thấy một lịch có thể qua kiểm định của dự án mà vẫn thiếu một số điều kiện của nguồn ban đầu. Do đó, bước chuyển sang sử dụng tại khoa cần bắt đầu bằng việc xác nhận quy tắc chuyển đổi dữ liệu, danh sách nhân sự và những phân công phải giữ khi có sự cố. Việc so sánh với lịch thực tế trên cùng dữ liệu sẽ giúp đánh giá mức giảm công việc thủ công và mức ảnh hưởng đến người học.

@@ -1,5 +1,87 @@
-% Phụ lục C. Phụ trách: Minh (MINH-8)
-% Nguồn: docs/data_schema.md (bản rút gọn)
-
+% Phụ lục C. Phụ trách: Minh
 \chapter{Định dạng dữ liệu}
 \label{app:dinh-dang}
+
+\section{Quy ước nhập liệu}
+
+Mỗi bộ dữ liệu có một thư mục riêng. CSV dùng UTF-8, dòng đầu ghi tên cột, dấu phẩy ngăn các trường. Tệp Excel dùng mẫu \code{mau\_A.xlsx} hoặc \code{mau\_B.xlsx} trong thư mục \code{docs}. Trang \code{Huong\_dan} ghi các cột bắt buộc, tùy chọn và dòng ví dụ. Mã có số 0 ở đầu cần được giữ ở dạng văn bản. Ngày viết theo dạng \code{YYYY-MM-DD}, thứ nhận giá trị từ 2 đến 7 và ca nhận giá trị từ 1 đến 4. Cờ đúng, sai lần lượt là 1, 0 trong bảng dữ liệu.
+
+Các bảng dưới dùng tên cơ sở của tệp CSV, tương ứng với tên trang dữ liệu Excel. Dấu * chỉ bảng tùy chọn. Quy tắc chi tiết và danh sách mã lỗi được mô tả trong \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/docs/data_schema.md}{đặc tả dữ liệu của dự án}.
+
+\section{Bài A: lịch thi}
+\begin{table}[htbp]
+\centering\small
+\caption{Các bảng dữ liệu chính của lịch thi}
+\label{tab:du-lieu-a}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Bảng & Trường và cách sử dụng\\
+\midrule
+\code{slots} & Cặp \code{date}, \code{period} xác định một ca có thể tổ chức thi.\\
+\code{rooms} & \code{room\_id}, \code{room\_type}, số ghế \code{seats} hoặc máy hoạt động \code{num\_computers}. Có thể ghi riêng \code{exam\_capacity}.\\
+\code{courses} & \code{course\_id}, \code{exam\_type}, \code{duration\_min}. Cột \code{max\_sittings} quy định số lượt tối đa.\\
+\code{enrollments} & Mỗi dòng là một cặp \code{student\_id}, \code{course\_id} đã đăng ký.\\
+\code{lecturers} & \code{lecturer\_id}, tên hiển thị và cờ \code{is\_proctor} xác định người tham gia coi thi.\\
+\code{teaching}* & Cặp \code{lecturer\_id}, \code{course\_id} dùng để xét quy định giảng viên coi môn mình dạy.\\
+\code{unavailability}* & \code{resource\_type}, \code{resource\_id}, \code{date}, \code{period}. Để trống ca nếu bận cả ngày.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Loại phòng là \code{normal} hoặc \code{lab}, hình thức thi là \code{written} hoặc \code{computer}. Khi chưa ghi sức chứa thi riêng, phòng thường dùng phần nguyên của số ghế nhân tỷ lệ quy định, mặc định 0,5. Phòng máy dùng số máy hoạt động. Mẫu Excel A yêu cầu xác nhận \code{is\_proctor} trên từng dòng. Bộ đọc CSV cũ mặc định cờ này bằng 1 khi thiếu, do đó cần ghi rõ danh sách đã xác nhận khi chuyển từ nguồn khác sang CSV.
+
+\section{Bài B: lịch học theo tuần}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Các bảng dữ liệu chính của lịch tuần}
+\label{tab:du-lieu-b}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Bảng & Trường và cách sử dụng\\
+\midrule
+\code{week\_slots} & Cặp \code{weekday}, \code{period} xác định ca có thể dạy.\\
+\code{rooms} & Mã và loại phòng như A. Phòng thường dùng số ghế học, phòng máy dùng số máy hoạt động.\\
+\code{lecturers} & Mỗi mã \code{lecturer\_id} xác định một giảng viên. Cờ coi thi của A độc lập với việc dạy ở B.\\
+\code{classes} & Mỗi \code{class\_id} có sĩ số \code{size}, số buổi \code{sessions\_per\_week}, cờ \code{needs\_lab} và mã \code{lecturer\_id}.\\
+\code{class\_groups}* & Mỗi cặp \code{class\_id}, \code{group\_id} khai báo một lớp bắt buộc của nhóm. Một lớp có thể thuộc nhiều nhóm.\\
+\code{week\_unavailability}* & Loại và mã nguồn lực, thứ và ca bận. Để trống ca nếu bận cả ngày.\\
+\code{preferences}* & \code{lecturer\_id}, \code{weekday}, \code{period} xác định thời điểm giảng viên muốn tránh.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Bảng nhóm xác định phạm vi kiểm tra trùng lịch người học. Nếu thiếu toàn bộ quan hệ lớp và nhóm, bộ giải vẫn có thể kiểm tra phòng và giảng viên nhưng thiếu dữ liệu để phát hiện xung đột theo nhóm sinh viên. Cột tùy chọn \code{department} ở bảng môn của A hoặc bảng lớp của B hỗ trợ chọn đối tượng theo khoa.
+
+\section{Ánh xạ và đối chiếu hai bộ công khai}
+
+\paragraph{Lịch thi.}
+Trong \code{Exam\_12}, mỗi môn có một mã từ E00, giữ thời lượng và danh sách đăng ký. Mười hai khung thi nguồn chuyển thành 24 ca theo các cặp trong cùng buổi. Mỗi môn có một lượt thi viết, có thể dùng nhiều phòng. Năm mươi phòng giữ sức chứa thi gốc. Bốn mươi giám thị bổ sung được đánh dấu mô phỏng trong kết quả. Giới hạn thời lượng riêng của từng khung, quan hệ ca giữa các môn và hệ số phạt gốc cần được kiểm tra riêng khi đối chiếu với chuẩn.
+
+\paragraph{Lịch tuần.}
+Trong \code{Test2}, mỗi mã môn nguồn thành một lớp. Mỗi tên giảng viên phân biệt được gán một mã. Năm ngày và bốn ca mỗi ngày tạo thành 20 ca. Quan hệ chương trình học được chuyển thành các cặp lớp và nhóm. Các ca cấm theo môn được hợp theo giảng viên, có thể thu hẹp thêm lựa chọn của lớp khác cùng người dạy. Cả 12 phòng được ánh xạ thành phòng thường. Danh sách phòng không phù hợp theo môn và yêu cầu buổi kép chưa được áp dụng trong lần chuyển đổi này.
+
+\paragraph{Kiểm tra trước khi giải.}
+Trang \code{Doi\_chieu} lưu số lượt đăng ký theo mã môn A hoặc số buổi theo mã lớp B từ nguồn độc lập. Chênh lệch được tính bằng số đọc được trừ số nguồn. Giá trị âm chỉ ra số lượng còn thiếu. Hệ thống cho phép xác nhận sau khi rà soát thủ công nếu chưa có bảng nguồn, hoặc khi mọi mã đã khớp. Tệp \code{source\_mapping.json} của từng bộ thử lưu địa chỉ nguồn, mã kiểm tra SHA-256 và thông tin dùng khi đối chiếu.
+
+\section{Cấu hình, quy tắc và kết quả}
+
+Cấu hình A trong \code{default.json} và B trong \code{problem\_b.json} quy định chiến lược, thời gian, số luồng, seed và trọng số. Tệp \code{objective\_presets.json} lưu hệ số của từng lựa chọn ưu tiên. Tệp \code{constraints.json} đặt trong thư mục dữ liệu, lưu các quy tắc bổ sung. Ví dụ sau cấm môn E00 thi trong ngày 19/11/2005 trên bộ \code{Exam\_12}.
+
+\begin{lstlisting}
+{
+  "version": 1,
+  "constraints": [{
+    "id": "c1", "template": "U01",
+    "enabled": true, "mode": "hard",
+    "params": {
+      "target": {"type": "course", "ids": ["E00"]},
+      "slots": [{"date": "2005-11-19", "period": null}]
+    }
+  }]
+}
+\end{lstlisting}
+
+Mã \code{id} phải duy nhất. Với quy tắc mềm, trường \code{weight} quy định mức phạt cho mỗi lần vi phạm. Một đề xuất từ câu tiếng Việt cũng qua bước kiểm tra mẫu, đối tượng và tham số trước khi người dùng xác nhận lưu.
+
+Kết quả A trong \code{schedule.json} có danh sách \code{sittings} gồm ca, phòng, sinh viên và giám thị. Kết quả B trong \code{timetable.json} có danh sách \code{sessions} gồm lớp, thứ, ca và phòng. Khi đọc lịch, cần xem \code{status}, \code{messages} và \code{violations} trước khi sử dụng các trường \code{objective}, \code{penalties} và \code{kpi}. Cấu hình và quy tắc đã áp dụng nằm trong \code{meta}. Bảng \code{custom\_constraints} ghi mức đáp ứng từng quy tắc khi có khai báo. Với lịch xếp lại, \code{changes} lưu chi tiết khác biệt, còn \code{reschedule} lưu sự cố, chi phí và thống kê thay đổi.

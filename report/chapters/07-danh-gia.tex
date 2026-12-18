@@ -1,17 +1,88 @@
-% Chương 7. Phụ trách: Minh (MINH-8)
-
+% Chương 7. Phụ trách: Minh
 \chapter{Đánh giá và thảo luận}
 \label{ch:danh-gia}
 
 \section{Đối chiếu kết quả với các KPI}
 \label{sec:doi-chieu-kpi}
-% Bảng KPI ở docs/scope.md mục 7
+
+Điều kiện đầu tiên để bàn đến chất lượng dịch vụ là đáp ứng đủ nhu cầu và qua kiểm định lịch. Sau đó, giáo vụ cần đọc đồng thời thời gian xử lý, mức xáo trộn và tác động tới sinh viên, giảng viên. Bảng~\ref{tab:kpi-tong-hop} đối chiếu các mốc ở Chương~\ref{ch:phan-tich-dich-vu} với các đợt đo tương ứng.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mức đáp ứng các chỉ tiêu trong phạm vi thực nghiệm}
+\label{tab:kpi-tong-hop}
+\begin{tabularx}{\linewidth}{@{}p{0.25\linewidth}XX@{}}
+\toprule
+Chỉ tiêu & Kết quả quan sát & Phạm vi kết luận\\
+\midrule
+Vi phạm cứng bằng 0 & 30/30 lượt hiệu năng A và 9/9 lượt B qua kiểm định & Các luật đã mã hóa trong dự án và dữ liệu đầu vào đã đọc.\\
+\addlinespace
+Tạo lịch dưới 300 giây & Trên \code{large}, hai pha đạt 3/3, một pha đạt 0/3. Trên \code{large\_b}, cả ba lượt dưới 10 giây & Mốc thời gian phụ thuộc chiến lược, quy mô và môi trường đo.\\
+\addlinespace
+Xếp lại dưới 60 giây & 6/6 tình huống A đạt, dài nhất 47,169 giây & Mỗi tình huống được đo một lần. Cả sáu đều giữ được ca thi.\\
+\addlinespace
+Sử dụng phòng máy trong khoảng 60--85\% & \code{medium\_b} đạt 72,73\%, \code{large\_b} đạt 71,59\% cả tuần & Cần xem thêm số ca quá tải và khả năng tìm phòng thay thế đủ máy.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Lợi ích và chi phí của từng lựa chọn}
+
+Trong phép thử CT02, chuyển từ cân bằng sang ưu tiên sinh viên trên \code{medium} giảm 16 người thi dồn và tăng 18 lượt. Nếu chi phí chuẩn bị đề là giới hạn chính, giáo vụ có thể xét phương án tài nguyên. Phương án đó giữ 34 lượt, có 11 sinh viên thi dồn và giảm 79 chỗ trống tính theo ca so với cân bằng. Nếu đội ngũ coi thi yêu cầu chia đều, phương án giảng viên đưa chênh lệch về 0 với cùng 34 lượt. Ba lựa chọn này minh họa cách sử dụng bảng so sánh trong một lần ra quyết định.
+
+Với B, bốn cấu hình trên \code{medium\_b} cho cùng bộ điểm. Giới hạn 42 phòng-ca máy sau làm tròn trong khi cần 48 buổi giải thích vì sao mức phạt dự phòng bằng 6 đã đạt cận dưới. Để giảm chỉ số này, đơn vị có thể đánh giá tác động của việc tăng phòng khả dụng ở ca cao điểm hoặc điều chỉnh ngưỡng dự phòng.
+
+\subsection{Rủi ro thiếu phòng tại từng ca}
+
+Chương~\ref{ch:cong-cu} xét khả năng đổi phòng trực tiếp trên từng lịch. Một phép phân tích bổ sung của dự án dùng mô hình mất yêu cầu Erlang B cho nhu cầu phát sinh với giả định trung bình 0,3 yêu cầu mỗi ca. Số yêu cầu bị từ chối ước tính là 3,05 mỗi tuần ở \code{medium\_b} và 4,20 ở \code{tight\_b}. Hai bộ lần lượt có 6 và 11 ca hết phòng máy trống. Đây là ước lượng theo giả định về dòng yêu cầu. Để kiểm chứng, cần ghi nhận thời điểm yêu cầu, số máy cần dùng và kết quả phục vụ thực tế.
+
+Mô hình dự phòng một kỳ trong \code{service\_analysis.py} xét cả khả năng phòng đang dạy và phòng dự phòng cùng bị hỏng. Với xác suất hỏng 5\% mỗi phòng mỗi ca, chi phí thiếu 80 và chi phí bỏ trống 15, phép tính chi phí kỳ vọng chọn 0 phòng dự phòng khi có tối đa 3 phòng và 1 khi có 4 phòng. Trong khi đó, ngưỡng 85\% dành lại một phòng khi có 3 phòng. Khác biệt này giúp đơn vị cân nhắc giá trị của việc tránh dời ca so với chi phí để trống phòng. Các tham số trên là giả định của phép thử.
 
 \section{Đánh giá theo mô hình hộp trắng}
 \label{sec:hop-trang}
 
+Việc kiểm tra đi từ một quy định cụ thể tới dữ liệu, biến quyết định và bản ghi đầu ra. Ví dụ, với lượt thi hai ca, một phòng bận ở ca thứ hai phải bị loại ngay từ miền của biến $u$. Nếu sửa lịch tham chiếu để phòng chỉ bận ở ca thứ hai, bộ kiểm định cần báo \rb{A-H6} đúng ca đó. Bản đồ nhiệt phải giữ thông tin của ca đầu và đánh dấu vi phạm ở ca sau. Cách kiểm tra này phân biệt lỗi lập mô hình, lỗi dựng lịch và lỗi hiển thị.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Các phép kiểm tra và bằng chứng có thể quan sát}
+\label{tab:hop-trang}
+\begin{tabularx}{\linewidth}{@{}p{0.22\linewidth}XX@{}}
+\toprule
+Thành phần & Tình huống & Bằng chứng\\
+\midrule
+Đầu vào Excel & Xóa sĩ số, thay mã giảng viên, thêm trang ngoài mẫu hoặc tăng số liệu nguồn thêm 2 & Lỗi ghi vị trí và chặn chạy. Trang lạ sinh cảnh báo. Chênh lệch $-2$ cho phép thử và giữ trạng thái chưa xác nhận.\\
+\addlinespace
+Mô hình và lịch & Tính lại hai lịch tham chiếu, cố ý sửa phân công để gây vi phạm & Khớp $Z_A=2391$ và $Z_B=355$. Theo kiểm chứng đặc tả, phát hiện 8/8 biến thể lỗi của A và 7/7 của B.\\
+\addlinespace
+Quy tắc bổ sung & Cấm ca đồng thời cố định đúng ca đó, thử riêng khi hết thời gian chẩn đoán & Có thể truy từ \code{X01} về mã quy tắc. \code{X03} cho biết kết luận còn thiếu hoặc tập xung đột chưa thu hẹp xong.\\
+\addlinespace
+Lựa chọn mục tiêu & Chạy hai cấu hình từ cùng bộ dữ liệu và quy tắc & Đối chiếu điểm phạt tính lại từ lịch, trọng số và KPI của từng lượt.\\
+\addlinespace
+Phục hồi & Thử phòng hỏng khi còn phòng thay thế và khi hết phòng phù hợp & Phân biệt đổi phòng, dời ca và số người chịu tác động bằng lịch trước và sau.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Khả năng truy vết đặc biệt quan trọng khi người dùng tự thay đổi quy tắc. Lịch đã lưu kèm cấu hình cho phép kiểm tra lại một lần chạy ngay cả khi danh sách quy tắc hiện tại đã đổi. Việc tái kiểm tra vẫn cần dữ liệu nguồn tương ứng. Khi nhận đề xuất từ Gemini, người vận hành kiểm tra lại mã đối tượng và phạm vi ca trước khi xác nhận, vì một quy tắc hợp lệ về cấu trúc vẫn có thể khác ý định ban đầu.
+
 \section{Hạn chế}
 \label{sec:han-che}
 
+\paragraph{Dữ liệu và phạm vi kiểm định.}
+Các bộ giả lập có cấu trúc do nhóm thiết kế. Dữ liệu công khai giúp thử những cấu trúc đăng ký khác nhưng đã được ánh xạ sang mô hình của đề tài. Danh sách giám thị mô phỏng của \code{Exam\_12} và quy tắc phòng riêng từng môn của \code{Test2} ảnh hưởng đến cách diễn giải kết quả. Đối chiếu số lượng theo môn cũng có thể bỏ sót trường hợp thay nhầm một sinh viên bằng người khác.
+
+\paragraph{Độ ổn định của kết quả.}
+Ba seed đủ cho thấy sự dao động của các lượt đo, song chưa mô tả được các trường hợp hiếm. Khoảng cách tới cận dưới ở các bộ thi lớn còn cao. Đợt kiểm tra nhập câu tiếng Việt dùng 29 câu có đáp án, một phiên bản mô hình và dữ liệu nhỏ. Tên môn gần giống nhau, cách gọi tắt theo khoa và lỗi gõ vẫn cần được khảo sát thêm.
+
+\paragraph{Phạm vi phục hồi.}
+Chi phí thay đổi ưu tiên giữ ca theo trọng số. Cơ chế mở rộng phạm vi có thể làm thay đổi phần lịch ban đầu nằm ngoài vùng sự cố. Mẫu cố định vị trí hỗ trợ quy định theo môn hoặc lớp. Yêu cầu giữ nguyên một phân công đã duyệt đến từng phòng, sinh viên và giám thị cần cơ chế khóa chi tiết hơn.
+
 \section{Hướng phát triển}
 \label{sec:huong-phat-trien}
+
+Ưu tiên trước mắt là cho giáo vụ chọn các mục đã chốt ngay trên lịch gốc, giữ khóa qua mọi lần mở rộng phạm vi và báo rõ khóa nào xung đột với sự cố. Khi nghiệm thu, có thể đánh dấu một phòng đang dùng là bận, kiểm tra lại từng mục khóa và đối chiếu ba nhóm giữ nguyên, chỉ đổi phòng và dời ca. Các lượt thêm hoặc hủy và thay đổi nhân sự cần được ghi riêng để tránh đếm trùng.
+
+Bước tiếp theo của CT05 là lập bảng ánh xạ từ dữ liệu trường đã ẩn danh, phân biệt trường có sẵn, trường có thể suy ra theo quy tắc đã xác nhận và trường cần bổ sung. Có thể thử CSV xuất từ hệ thống đào tạo trước khi kết nối trực tiếp bằng quyền đọc. Cần đối chiếu danh sách đủ điều kiện coi thi, lịch bận và cách quy đổi tiết học với đơn vị quản lý. Phép đánh giá phù hợp là so lịch thực tế và lịch do hệ thống sinh trên cùng phạm vi và cùng quy định.
+
+Về thực nghiệm, cần chạy thêm nhiều seed với cùng phiên bản phần mềm, đo thời gian từ tiếp nhận dữ liệu tới khi giáo vụ duyệt lịch và bổ sung dữ liệu gần vô nghiệm. Với A, một hướng cải thiện cận dưới là khai thác số môn mỗi sinh viên phải thi trong số ngày hữu hạn. Với CT04, nên dành riêng một tập câu mới do người vận hành viết và theo dõi cả tỷ lệ đề xuất cần sửa trước khi xác nhận.

@@ -20,7 +20,7 @@ Hệ thống áp dụng SOA ở mức phân tách trách nhiệm: mỗi nhóm m�
         \toprule
         Thành phần & Đầu vào và xử lý & Đầu ra \\
         \midrule
-        Tiếp nhận dữ liệu & Đọc CSV và cấu hình JSON, kiểm tra định dạng, mã tham chiếu và các điều kiện sơ bộ & Dữ liệu mô hình đã chuẩn hóa, cấu hình và thông báo lỗi hoặc cảnh báo \\
+        Tiếp nhận dữ liệu & Đọc CSV hoặc Excel và cấu hình JSON, kiểm tra định dạng và mã tham chiếu & Dữ liệu chuẩn hóa, thông báo kiểm tra và bảng đối chiếu cho Excel \\
         \addlinespace
         Tối ưu lịch & Nhận dữ liệu hợp lệ và cấu hình trọng số, chiến lược giải, giới hạn thời gian & Trạng thái giải, phương án nếu tìm được, giá trị mục tiêu và cận nếu có \\
         \addlinespace
@@ -28,7 +28,7 @@ Hệ thống áp dụng SOA ở mức phân tách trách nhiệm: mỗi nhóm m�
         \addlinespace
         Xếp lại khi có sự cố & Nhận dữ liệu gốc, lịch hiện hành và khai báo sự cố; tối ưu lịch mới có xét thay đổi so với lịch cũ & Lịch mới và thông tin đối chiếu với lịch gốc \\
         \addlinespace
-        Trình bày và xuất kết quả & Đọc lịch, chỉ số và dữ liệu thực nghiệm & Bảng tra cứu, so sánh lịch và tệp Excel \\
+        Trình bày và xuất kết quả & Đọc lịch, dữ liệu nguồn lực và kết quả thực nghiệm & Bảng tra cứu, bản đồ nhiệt, so sánh lịch và tệp Excel \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -40,9 +40,19 @@ Bộ điều phối \code{run.py} chọn luồng A hoặc B và chỉ gọi solv
 
 Mỗi bộ dữ liệu được đặt trong một thư mục. Lịch thi A lấy các ca thi, phòng, môn, đăng ký học phần và giảng viên làm đầu vào chính; danh sách giảng dạy và ca bận cung cấp thêm thông tin khi có. Các đăng ký cho phép phát hiện hai môn có chung sinh viên. Lịch tuần B lấy các ca theo thứ và tiết, phòng, giảng viên và lớp học phần làm đầu vào chính. Mỗi lớp có sĩ số, loại phòng cần dùng và số buổi trong tuần; nhóm lớp bắt buộc, ca bận và nguyện vọng giờ dạy được khai báo bằng các bảng bổ sung. Khác với A, xung đột của người học ở B được xét theo nhóm lớp, không theo từng sinh viên. Cấu hình JSON chứa các tham số điều khiển bộ giải và trọng số, tách khỏi các bảng nghiệp vụ.
 
-Sau khi đọc CSV, hệ thống chuẩn hóa trường dữ liệu, đối chiếu mã giữa các bảng và thực hiện các kiểm tra sơ bộ. Nếu có lỗi chặn, chẳng hạn mã phòng trong bảng ca bận không tồn tại, hệ thống trả thông báo thay vì gửi dữ liệu lỗi cho bộ giải. Khi có phương án, A ghi \code{schedule.json} với các lượt thi, phòng, phân bổ sinh viên và giám thị; B ghi \code{timetable.json} với các buổi học, mỗi buổi gắn với một lớp, một phòng và một ca tuần. Hai định dạng đều lưu trạng thái, thông tin cấu hình, thông báo và danh sách vi phạm. Khi có lịch để đánh giá, KPI được tính từ lịch và dữ liệu đầu vào. Việc có tệp JSON không tự nó chứng minh rằng đã tạo được lịch hợp lệ: người sử dụng cần xem cả trạng thái và kết quả kiểm định.
+Luồng nhập Excel (CT05) cung cấp mẫu riêng cho A và B. Mô-đun \code{excel\_input.py} chuẩn hóa dữ liệu về các bảng dùng chung với CSV và gắn lỗi nhập liệu với trang tính, dòng và cột gốc. Lỗi bắt buộc chặn chạy. Trang tính \code{Doi\_chieu} có thể chứa số liệu nguồn để so sánh số lượt đăng ký theo môn ở A hoặc số buổi theo lớp ở B. Khi phát hiện chênh lệch, hệ thống vẫn cho chạy thử và hiển thị trạng thái chưa xác nhận đối chiếu.
 
-Khi xếp lại, lịch gốc được dùng làm mốc so sánh. Hệ thống ưu tiên xử lý phần bị ảnh hưởng, mở rộng phạm vi tìm kiếm khi cần và cân nhắc chi phí thay đổi. Ví dụ, khi một phòng máy hỏng trong đúng một ca, đổi sang phòng đủ sức chứa cùng ca thường ít ảnh hưởng hơn dời cả buổi học. Định dạng dữ liệu và cách chạy được trình bày tại Phụ lục~\ref{app:dinh-dang} và Phụ lục~\ref{app:huong-dan}.
+Khi có phương án, A ghi \code{schedule.json} với các lượt thi, phòng, phân bổ sinh viên và giám thị. B ghi \code{timetable.json} với các buổi học, mỗi buổi gắn với một lớp, một phòng và một ca tuần. Hai định dạng đều lưu trạng thái, cấu hình, thông báo và danh sách vi phạm. Người dùng xem trạng thái giải và kết quả kiểm định trước khi sử dụng lịch. KPI được tính từ lịch và dữ liệu đầu vào.
+
+\subsection{Ràng buộc bổ sung và chẩn đoán}
+
+Với CT01, giáo vụ chọn quy tắc từ danh mục \rb{U01}--\rb{U10} theo phạm vi từng bài toán. Các mẫu hỗ trợ những yêu cầu như cấm ca, cố định ca hoặc phòng và giới hạn số ca làm việc. Ca bận có thể khai báo bằng ràng buộc cứng, còn ca muốn tránh được biểu diễn bằng ràng buộc mềm có trọng số. Tệp tùy chọn \code{constraints.json} lưu mã, mẫu, loại và tham số của từng quy tắc. CP-SAT áp dụng các quy tắc đã bật khi giải, còn bộ kiểm định tính lại vi phạm từ lịch. Bản cấu hình đã dùng được lưu cùng kết quả để kiểm tra lại lịch. Các phương án đối chứng PuLP và tham lam kiểm tra ràng buộc bổ sung sau khi xếp.
+
+Khi CP-SAT chứng minh vô nghiệm, hệ thống có thể dùng các giả định của mô hình để tìm và thu hẹp nhóm ràng buộc cứng bổ sung gây xung đột. Thông báo \code{X01} nêu các mã liên quan, \code{X02} cho biết bỏ các ràng buộc bổ sung vẫn vô nghiệm, và \code{X03} báo khi chẩn đoán chưa kết luận hoặc chưa thu hẹp xong. Trạng thái \code{UNKNOWN} của lượt giải chính cho biết chưa tìm thấy lịch và chưa chứng minh được vô nghiệm.
+
+\subsection{Xếp lại khi có sự cố}
+
+Hệ thống cập nhật ca bận, dùng lịch gốc làm mốc và thử giải trong phạm vi bị ảnh hưởng trước khi mở rộng. Chi phí thay đổi mặc định ưu tiên giữ ca. Chẳng hạn, đổi sang phòng máy đủ sức chứa trong cùng ca có chi phí thay đổi thấp hơn dời buổi. Lịch mới được kiểm định trước khi đối chiếu dời ca, đổi phòng và các thay đổi liên quan với lịch gốc. Khóa thủ công từng mục đã chốt và thống kê riêng đủ ba nhóm giữ nguyên, chỉ đổi phòng và dời ca vẫn là các yêu cầu cần bổ sung. Định dạng dữ liệu và cách chạy được trình bày tại Phụ lục~\ref{app:dinh-dang} và Phụ lục~\ref{app:huong-dan}.
 
 \section{Sinh dữ liệu giả lập}
 \label{sec:sinh-du-lieu}
@@ -54,9 +64,16 @@ Với B, bộ sinh tạo \code{medium\_b} và \code{large\_b} từ tài nguyên 
 \section{Giao diện người dùng}
 \label{sec:giao-dien}
 
-Giao diện Streamlit phục vụ chủ yếu cho giáo vụ. Với A, người dùng có thể chọn bộ dữ liệu có sẵn hoặc tải các bảng CSV, xem thông báo kiểm tra rồi chạy xếp lịch. Lịch thi được trình bày theo ngày và ca, theo phòng, theo sinh viên hoặc theo giám thị; người dùng có thể mở lịch JSON đã có và xuất lịch ra Excel. Giao diện so sánh lịch và xử lý sự cố giúp xem thay đổi giữa lịch gốc và lịch mới trước khi sử dụng.
+Giao diện Streamlit phục vụ chủ yếu cho giáo vụ. Cả A và B cho phép chọn dữ liệu có sẵn, tải CSV hoặc nhập Excel. Lịch thi có các góc nhìn theo ngày, ca, phòng, sinh viên và giám thị. Lịch học dùng lưới thứ và ca trong tuần. Người dùng có thể mở lịch JSON đã có, xuất lịch ra Excel và so sánh với lịch mới sau khi xếp lại.
 
-Với B, người dùng làm việc với lịch theo thứ và tiết trong tuần, xem các buổi học và KPI như mức sử dụng phòng, số ca vượt ngưỡng dự phòng và số buổi rơi vào giờ giảng viên không mong muốn. Giao diện hỗ trợ tải dữ liệu B, lọc lịch, xuất Excel và khai báo sự cố để xếp lại. Các trang thực nghiệm tách khỏi màn hình vận hành: chúng đọc kết quả đã lưu để so sánh phương án, thay vì chạy lại toàn bộ thí nghiệm mỗi lần mở giao diện.
+\paragraph{Chọn mục tiêu ưu tiên (CT02).}
+Giáo vụ chọn Cân bằng, Ưu tiên sinh viên, Tiết kiệm tài nguyên hoặc Ưu tiên giảng viên. Mục nâng cao cho phép chỉnh từng trọng số. Chức năng so sánh chạy hai cấu hình trên cùng dữ liệu, ràng buộc và thiết lập giải, rồi hiển thị trạng thái, KPI và điểm phạt chưa nhân trọng số. Bài B còn cho chọn thứ tự ưu tiên khi không bật ràng buộc mềm bổ sung. Chỉ trạng thái \code{OPTIMAL} xác nhận kết quả tối ưu theo thứ tự đã chọn.
+
+\paragraph{Bản đồ nhiệt (CT03).}
+Mục Tổng quan ở A hiển thị mức sử dụng phòng, tải giám thị, số sinh viên đang thi theo ca và số sinh viên thi nhiều môn trong ngày. Ở B, người dùng xem mức sử dụng phòng thường, phòng máy và số giảng viên đang dạy. Phòng bận được loại khỏi mẫu số. Lượt thi kéo dài hai ca được tính ở cả hai ca. Rê chuột lên ô để xem chi tiết và chọn ô để lọc lịch theo thời điểm tương ứng.
+
+\paragraph{Nhập ràng buộc bằng tiếng Việt (CT04).}
+Khi dịch vụ Gemini được cấu hình, giáo vụ có thể nhập một câu yêu cầu, chẳng hạn đề nghị môn Cơ sở dữ liệu chỉ thi buổi sáng. Hệ thống chuyển câu thành đề xuất theo một mẫu có sẵn, kiểm tra tham số bằng cùng bộ kiểm tra của CT01 và cho phép chỉnh trước khi xác nhận lưu. Câu mơ hồ hoặc ngoài danh mục được báo lại. Biểu mẫu CT01 vẫn dùng được khi dịch vụ ngôn ngữ không khả dụng.
 
 \section{Kiểm thử}
 \label{sec:kiem-thu}
@@ -68,6 +85,12 @@ Bộ kiểm thử tự động dùng \code{pytest}. Các ca kiểm thử đượ
     \item \textbf{Bộ giải và kiểm định lịch:} dùng các bộ nhỏ để đối chiếu phương án tham chiếu, thử trường hợp vô nghiệm và kiểm tra lịch bị sửa để vi phạm ràng buộc. Các bài kiểm thử KPI đối chiếu một số chỉ số bài B với giá trị tính tay.
     \item \textbf{Xếp lại:} tạo sự cố phòng hoặc giảng viên, kiểm tra lịch mới và theo dõi những lượt thi hoặc buổi học phải thay đổi. Một ca riêng kiểm tra lịch không bị xáo trộn khi không có sự cố.
     \item \textbf{Giao diện và đầu ra:} kiểm tra các luồng chạy và so sánh lịch, cách hiển thị lỗi và dữ liệu trong tệp Excel xuất ra.
+    \item \textbf{Các cải tiến:} kiểm tra chẩn đoán xung đột, so sánh mục tiêu trên cùng dữ liệu, đối chiếu ô bản đồ nhiệt với lịch tham chiếu, kiểm tra đề xuất từ câu tiếng Việt và phát hiện lỗi hoặc chênh lệch trong tệp Excel.
 \end{itemize}
+
+\paragraph{Kết quả kiểm tra tích hợp.}
+Trên dữ liệu Excel đã chuyển đổi, bộ giải cho kết quả \code{FEASIBLE} với \code{Exam\_12} (78 môn, đủ 3.685 lượt đăng ký) và \code{OPTIMAL} với \code{Test2} (223 buổi). Bộ kiểm định của dự án ghi nhận 0 vi phạm cứng ở cả hai lượt. \code{Exam\_12} dùng 40 giám thị mô phỏng. Khi đối chiếu lịch với dữ liệu gốc, có 8 môn của \code{Exam\_12} vượt thời lượng khung thi gốc và 47 buổi của \code{Test2} dùng phòng thuộc danh sách không phù hợp của môn. Giai đoạn tích hợp CSDL trường cần dữ liệu mẫu, cấu trúc bảng và quyền truy cập.\footnote{Kết quả và quy tắc chuyển đổi được ghi tại \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/docs/ct05.md}{tài liệu CT05 của dự án}.}
+
+Trong phép thử CT02 trên \code{medium}, mục tiêu ưu tiên sinh viên giảm số sinh viên thi dồn từ 18 xuống 2, đồng thời tăng số lượt thi từ 34 lên 52. Trên \code{medium\_b}, bốn cấu hình cho cùng bộ điểm phạt gốc. Trong phép thử CT04, Gemini xử lý đúng mẫu, loại và tham số của 23 câu trong danh mục và nhận diện cả 6 câu mơ hồ hoặc ngoài danh mục. Các kết quả này mô tả những lượt thử đã ghi nhận trên bộ dữ liệu cụ thể.\footnote{Thiết lập và kết quả chi tiết có trong \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/experiments/README.md}{tài liệu thực nghiệm của dự án}.}
 
 Kiểm thử tự động trả lời câu hỏi hệ thống có xử lý đúng các tình huống đã mô tả hay không. Thực nghiệm ở Chương~\ref{ch:thuc-nghiem} trả lời câu hỏi khác: thời gian giải và chất lượng lịch biến đổi thế nào theo quy mô, cấu hình và kịch bản sự cố.

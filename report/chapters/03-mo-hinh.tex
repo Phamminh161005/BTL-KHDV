@@ -1,70 +1,246 @@
-% Chương 3. Phụ trách: Minh (MINH-8)
-% Nguồn: docs/model_spec.md phần A và B.
-
+% Chương 3. Phụ trách: Minh
 \chapter{Mô hình hóa bằng quy hoạch nguyên tuyến tính}
 \label{ch:mo-hinh}
 
 \section{Tổng quan ILP và lý do lựa chọn}
 \label{sec:ilp}
 
+Hai quyết định có vẻ độc lập là chọn giờ thi và chọn phòng lại liên hệ qua danh sách đăng ký. Nếu phòng máy chỉ có tám chỗ cho 20 người, giáo vụ cần mở ít nhất ba lượt khi chỉ có một phòng phù hợp. Mỗi cách chia sinh viên giữa các lượt tạo ra một tập ca còn trống khác nhau cho các môn tiếp theo. Quy hoạch nguyên tuyến tính (ILP) cho phép mô tả đồng thời những lựa chọn rời rạc này và đánh giá chi phí của từng phương án.
+
+Hai bài toán được giải riêng. Ở A, một lượt có thể chiếm nhiều phòng và kéo dài hai ca. Ở B, một buổi của lớp chiếm đúng một phòng trong một ca. Cả hai cùng dùng biến nhị phân cho quyết định phân công, ràng buộc cứng để xác định lịch khả thi và tổng điểm phạt để xếp hạng các lịch. Hệ thống dùng CP-SAT của OR-Tools~\cite{ortools} để giải. Mô hình A còn có bản đối chứng viết bằng PuLP~\cite{mitchell2011pulp} và giải bằng CBC.
+
+Ký hiệu $[a]_+=\max(0,a)$. Với hệ số phạt dương, có thể biểu diễn phần vượt bằng biến nguyên $p\geq 0$, $p\geq a$ và cực tiểu hóa chi phí chứa $p$. Khi trọng số bằng 0, bộ kiểm định vẫn tính trực tiếp phần vượt từ lịch để phục vụ so sánh.
+
 \section{Bài toán A: lịch thi}
 \label{sec:mo-hinh-a}
 
 \subsection{Tập hợp, tham số và biến quyết định}
 \label{subsec:a-bien}
-% model_spec A.2-A.4
+
+Gọi $C,I,G,R,T$ lần lượt là tập môn thi, sinh viên, giám thị đủ điều kiện, phòng và ca khả dụng. Với môn $c$, $I_c$ là tập đăng ký, $R_c$ là các phòng đúng loại, $L_c$ là số lượt tối đa và $S_c$ là các ca bắt đầu hợp lệ. Lượt bắt đầu ở $s$ chiếm tập ca $B_{cs}$ có độ dài $\ell_c$. Lượt đến 120 phút chiếm một ca. Lượt từ 121 đến 280 phút chiếm cặp 1--2 hoặc 3--4 cùng ngày. Nếu thiếu một trong hai ca, thời điểm bắt đầu tương ứng bị loại.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Biến nhị phân của bài toán lịch thi}
+\label{tab:a-bien}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Biến & Điều kiện nhận giá trị 1 \\
+\midrule
+$x_{cs}$ & Môn $c$ mở lượt bắt đầu ở ca $s$.\\
+$u_{crs}$ & Lượt $(c,s)$ sử dụng phòng $r$ trong suốt $B_{cs}$.\\
+$q_{ics}$ & Sinh viên $i\in I_c$ được phân vào lượt $(c,s)$ của môn cho phép chia lượt.\\
+$w_{grt}$ & Giám thị $g$ coi phòng $r$ tại ca $t$.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Với $i\in I_c$, đặt $\pi_{ics}=x_{cs}$ nếu $L_c=1$ và $\pi_{ics}=q_{ics}$ nếu $L_c>1$. Sĩ số lượt là $N_{cs}=\sum_{i\in I_c}\pi_{ics}$. Quy ước các biến có chỉ số ngoài miền hợp lệ nhận giá trị 0. Chẳng hạn, phòng bận ở một trong hai ca của lượt dài bị loại khỏi toàn bộ lượt.
 
 \subsection{Ràng buộc cứng}
 \label{subsec:a-cung}
-% model_spec A.5
+
+\paragraph{Mở lượt và chia sinh viên.}
+Các điều kiện \rb{A-H1} và \rb{A-H9} buộc mỗi môn có đăng ký mở từ một đến $L_c$ lượt. Mỗi sinh viên dự đúng một lượt của môn đã đăng ký. Mỗi lượt mở phải có người dự.
+\begin{align}
+ 1\leq \sum_{s\in S_c}x_{cs}&\leq L_c &&(c\in C),\\
+ \sum_{s\in S_c}\pi_{ics}&=1 &&(c\in C,\ i\in I_c),\\
+ \pi_{ics}&\leq x_{cs} &&(i\in I_c,\ s\in S_c),\\
+ x_{cs}&\leq N_{cs} &&(c\in C,\ s\in S_c).
+\end{align}
+Điều kiện \rb{A-H2} xét từng ca bị chiếm. Một sinh viên thi từ ca 1 đến hết ca 2 sẽ được tính ở cả hai ca trong bất đẳng thức
+\begin{equation}
+ \sum_{c:\,i\in I_c}\ \sum_{s:\,t\in B_{cs}}\pi_{ics}\leq 1
+ \qquad (i\in I,\ t\in T).
+\end{equation}
+
+\paragraph{Phòng và sức chứa.}
+Gọi $\kappa_r$ là sức chứa thi của phòng $r$. Với mỗi lượt, \rb{A-H3} yêu cầu đủ chỗ và chỉ cho phép dùng phòng khi lượt đã mở. Đặt $o_{rt}$ là số lượt chiếm phòng $r$ ở ca $t$. Khi đó
+\begin{align}
+ u_{crs}&\leq x_{cs}, &
+ N_{cs}&\leq \sum_{r\in R_c}\kappa_r u_{crs},\\
+ o_{rt}&=\sum_c\sum_{s:\,t\in B_{cs}}u_{crs}, &
+ o_{rt}&\leq 1 \qquad (r\in R,\ t\in T).
+\end{align}
+Dòng thứ hai thực hiện \rb{A-H4}. Miền của $u$ thực hiện \rb{A-H5} và \rb{A-H6} bằng cách loại phòng sai loại hoặc bận. Khi dựng lịch, hệ thống phân sinh viên vào các phòng đã chọn theo sức chứa, ưu tiên giữ chỗ ở phòng cũ nếu đang xếp lại.
+
+\paragraph{Giám thị.}
+Gọi $\nu$ là số giám thị mỗi phòng, mặc định bằng 2. Điều kiện \rb{A-H7} và \rb{A-H8} yêu cầu
+\begin{equation}
+ \sum_{g\in G}w_{grt}=\nu o_{rt}\quad(\forall r,t),\qquad
+ \sum_{r\in R}w_{grt}\leq 1\quad(\forall g,t).
+\end{equation}
+Biến $w_{grt}$ bằng 0 khi $g$ bận. Với lượt hai ca $B_{cs}=\{s,s^+\}$, hai bất đẳng thức
+\[
+ w_{grs}-w_{grs^+}\leq 1-u_{crs},\qquad
+ w_{grs^+}-w_{grs}\leq 1-u_{crs}
+\]
+giữ nguyên đội coi thi khi phòng $r$ được dùng. Nếu bật \rb{A-H10}, với mỗi giảng viên $g$ dạy môn $c$ và $t\in B_{cs}$, thêm $w_{grt}+u_{crs}\leq 1$.
 
 \subsection{Ràng buộc mềm và hàm mục tiêu}
 \label{subsec:a-mem}
-% model_spec A.6
+
+Gọi $E_{id}$ là số lượt sinh viên $i$ bắt đầu thi trong ngày $d$, $Q$ là các cặp ngày thi liền nhau theo lịch và $\lambda_g=\sum_{r,t}w_{grt}$ là tải coi thi. Một lượt dài đóng góp một môn vào $E_{id}$ và hai ca vào tải của từng giám thị. Sáu điểm phạt theo thứ tự \rb{A-S1} đến \rb{A-S6} là
+\begin{align}
+ P^A_1 &= \sum_{i,d}[E_{id}-1]_+, &
+ P^A_2 &= \sum_i\sum_{(d,d')\in Q}[E_{id}+E_{id'}-1]_+,\\
+ P^A_3 &= \sum_{c,s}\bigl(\sum_r u_{crs}-x_{cs}\bigr), &
+ P^A_4 &= \sum_{c,s}\ell_c\bigl(\sum_r\kappa_r u_{crs}-N_{cs}\bigr),\\
+ P^A_5 &= \max_g\lambda_g-\min_g\lambda_g, &
+ P^A_6 &= \sum_c\bigl(\sum_s x_{cs}-1\bigr).
+\end{align}
+Hai điểm đầu đo mức dồn lịch theo ngày và cặp ngày. Một sinh viên thi ba môn cùng ngày làm $P^A_1$ tăng 2, còn KPI sinh viên thi dồn chỉ ghi nhận một người. Hai điểm tiếp theo đếm phòng vượt phòng đầu tiên của mỗi lượt và chỗ trống theo ca. Hai điểm cuối đo chênh lệch tải và số lượt mở thêm. Cấu hình cân bằng có điểm cơ sở
+\begin{equation}
+ Z_A^0=100P^A_1+30P^A_2+50P^A_3+P^A_4+20P^A_5+200P^A_6.
+ \label{eq:za-default}
+\end{equation}
 
 \subsection{Chiến lược giải một pha và hai pha}
 \label{subsec:a-chien-luoc}
-% model_spec A.7
+
+Một pha tối ưu đồng thời ca, phòng, sinh viên và giám thị. Hai pha chọn lịch và phòng trước, kiểm tra số giám thị rảnh theo ca rồi phân người cụ thể sau. Nếu tổng nhu cầu coi thi là $D$ ca-người, tải nguyên phải chênh ít nhất một ca khi $D$ không chia hết cho $|G|$. Pha đầu dùng cận này cho \rb{A-S5}. Pha sau xét từng lịch bận và tối ưu tải trên lịch đã cố định. Nếu không phân được người, bộ giải có thể thử mô hình đầy đủ trong thời gian còn lại. Tối ưu riêng pha phân người chỉ xác nhận chất lượng trên lịch đầu vào của pha đó.
+
+Chế độ tự động chọn hai pha từ 15 môn trở lên. Lịch tham lam được dùng làm gợi ý khởi động mặc định. Chiến lược tìm kiếm lân cận lớn (LNS) mở lại từng nhóm môn, giữ các môn còn lại cố định và đánh giá lịch sau khi phân giám thị. Quy tắc bổ sung phải được áp dụng ở pha liên quan và kiểm tra lại trên lịch cuối.
 
 \subsection{Kích thước mô hình}
 \label{subsec:a-kich-thuoc}
-% model_spec A.11
+
+Trước khi loại các tổ hợp bận, số biến nhị phân chính có cận trên
+\[
+ \sum_{c\in C}|S_c|(1+|R_c|)
+ +\sum_{c:L_c>1}|I_c|\,|S_c|+|G|\,|R|\,|T|.
+\]
+Riêng thành phần giám thị có thể đạt $40\times15\times48=28\,800$ biến. Bỏ biến phân lượt cho môn chỉ thi một lần và lọc phòng theo ca giúp thu nhỏ mô hình ngay khi khởi tạo.
 
 \section{Bài toán B: lịch phòng học và phòng máy}
 \label{sec:mo-hinh-b}
 
 \subsection{Tập hợp, tham số và biến quyết định}
 \label{subsec:b-bien}
-% model_spec B.2-B.4
+
+Với mỗi lớp $k\in K$, biết sĩ số $n_k$, giảng viên $g(k)$ và số buổi mỗi tuần $h_k$. Tập $T$ lúc này gồm các cặp thứ và ca. Phòng $r$ có sức chứa học $\sigma_r$. Biến $y_{krt}$ bằng 1 khi lớp $k$ học tại phòng $r$ ở ca $t$. Chỉ tạo biến nếu phòng đủ chỗ, đúng loại, đồng thời phòng và giảng viên đều rảnh. Lớp thực hành cần phòng máy. Cấu hình có thể cho phép lớp lý thuyết dùng phòng máy. Đặt $z_{kt}=\sum_r y_{krt}$.
 
 \subsection{Ràng buộc cứng}
 \label{subsec:b-cung}
-% model_spec B.5
+
+Với $K_j$ là tập lớp bắt buộc của nhóm sinh viên $j$, các điều kiện được viết thành
+\begin{align}
+ \sum_{t}z_{kt}&=h_k &&(\forall k),\\
+ \sum_k y_{krt}&\leq 1 &&(\forall r,t),\\
+ \sum_{k:g(k)=g}z_{kt}&\leq 1 &&(\forall g,t),\\
+ \sum_{k\in K_j}z_{kt}&\leq 1 &&(\forall j,t).
+\end{align}
+Bốn dòng lần lượt thực hiện đủ buổi (\rb{B-H1}), tránh trùng phòng (\rb{B-H2}), tránh trùng giảng viên (\rb{B-H5}) và tránh trùng nhóm (\rb{B-H7}). Miền biến thực hiện \rb{B-H3}, \rb{B-H4}, \rb{B-H6} và phần lịch bận của \rb{B-H5}. Mỗi lớp có một giảng viên nên giới hạn theo giảng viên cũng ngăn một lớp học đồng thời ở hai phòng.
 
 \subsection{Ràng buộc mềm và hàm mục tiêu}
 \label{subsec:b-mem}
-% model_spec B.6
+
+Gọi $V_g$ là các ca giảng viên $g$ muốn tránh, $T_d$ là các ca thuộc ngày $d$, $m_t$ và $u_t$ lần lượt là số phòng máy khả dụng và đang dùng. Với ngưỡng $\rho=0{,}85$ theo mặc định, các điểm phạt là
+\begin{align}
+ P^B_1&=\sum_{k,r,t}(\sigma_r-n_k)y_{krt}, &
+ P^B_2&=\sum_k\sum_{t\in V_{g(k)}}z_{kt},\\
+ P^B_3&=\sum_{k,d}\Bigl[\sum_{t\in T_d}z_{kt}-1\Bigr]_+, &
+ P^B_4&=\sum_t[u_t-\lfloor\rho m_t\rfloor]_+.
+\end{align}
+Mỗi đơn vị tương ứng một chỗ trống trong buổi, một buổi vào ca muốn tránh, một buổi vượt buổi đầu trong ngày của lớp hoặc một phòng máy dùng vượt ngưỡng tại một ca. Điểm cơ sở theo cấu hình cân bằng là
+\begin{equation}
+ Z_B^0=P^B_1+50P^B_2+100P^B_3+30P^B_4.
+ \label{eq:zb-default}
+\end{equation}
 
 \subsection{Chiến lược giải và hậu xử lý}
 \label{subsec:b-chien-luoc}
-% model_spec B.8
+
+Bài B giải một pha. Trên bộ tham chiếu gồm 10 lớp, 4 phòng và 22 ca, lọc miền còn 303 biến $y$ trong 880 tổ hợp ban đầu. Từ mỗi biến nhận giá trị 1, hệ thống tạo một buổi học, tra lại giảng viên và nhóm bắt buộc từ dữ liệu lớp rồi kiểm tra lịch theo từng phòng, giảng viên và nhóm.
+
+\section{Cấu hình theo quy định và mục tiêu của đơn vị}
+\label{sec:quy-tac-don-vi}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Phạm vi của các mẫu ràng buộc bổ sung}
+\label{tab:mau-bo-sung}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Mẫu & Bài & Ý nghĩa và đơn vị kiểm tra \\
+\midrule
+U01, U02 & A, B & Cấm hoặc chỉ cho phép một tập ca. Kiểm tra từng ca mà lượt hoặc buổi chiếm dụng.\\
+U03 & A, B & Cố định thời điểm và có thể giới hạn phòng cho môn hoặc lớp.\\
+U04, U05 & A & Quy định thứ tự và khoảng cách ngày giữa hai môn hoặc yêu cầu các môn bắt đầu cùng ca.\\
+U06 & A, B & Phân các môn hoặc lớp sang ngày khác nhau.\\
+U07, U08 & A, B & Giới hạn số ca mỗi ngày hoặc số ngày làm việc của giám thị ở A và giảng viên ở B.\\
+U09 & A, B & Giới hạn phòng theo danh sách phòng hoặc tòa nhà.\\
+U10 & B & Phạt ca trống giữa các buổi dạy cùng ngày của giảng viên. Mẫu này chỉ áp dụng dạng mềm.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Mỗi quy tắc CT01 có mã riêng. Với bài $p\in\{A,B\}$, gọi $F_p$ là tập lịch thỏa các điều kiện nền tảng, $H$ và $S$ là hai tập quy tắc cứng và mềm đang bật. Nếu $v_j(X)$ đếm số lần lịch $X$ vi phạm quy tắc $j$, hệ thống giải
+\[
+ \min_{X\in F_p} Z_p(X)=\sum_i \alpha_i^p P_i^p(X)+\sum_{j\in S}\omega_j v_j(X),
+ \qquad v_j(X)=0\quad(j\in H).
+\]
+Ví dụ, giám thị được phân ba ca trong ngày với giới hạn hai ca tạo một đơn vị vượt. Nếu \rb{U07} là quy tắc mềm trọng số 50 thì tổng phạt tăng 50. Nếu quy tắc là cứng thì lịch này bị loại. CT04 hỗ trợ chuyển câu tiếng Việt thành tham số của các mẫu trong Bảng~\ref{tab:mau-bo-sung}. Giáo vụ xác nhận đề xuất trước khi đưa quy tắc vào mô hình.
+
+CT02 thay đổi $\alpha_i^p$ theo Bảng~\ref{tab:he-so-uu-tien}. Các hệ số còn lại bằng 1. Với B, khi không có quy tắc mềm bổ sung, người dùng có thể chọn một trong sáu thứ tự giữa ba nhóm. Hệ thống dùng cận trên của các nhóm sau để một đơn vị cải thiện ở nhóm trước lớn hơn tổng phần phạt có thể tăng ở các nhóm sau.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hệ số nhân trên trọng số cân bằng của CT02}
+\label{tab:he-so-uu-tien}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Ưu tiên & Lịch thi A & Lịch học B\\
+\midrule
+Sinh viên & S1, S2 nhân 4 & S3 nhân 4\\
+Tài nguyên & S3, S4, S6 nhân 8 & S1, S4 nhân 8\\
+Giảng viên & S5 nhân 150 & S2 nhân 8\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Xếp lại khi có sự cố}
 \label{sec:xep-lai}
-% model_spec A.14 và B.9
+
+Lịch cũ xác định tập lượt, phòng, người dự thi và phân công coi thi cần giữ khi còn khả thi. Với A, $R^A_1$ đếm lượt mất ca bắt đầu cũ, $R^A_2$ đếm phòng cũ bị bỏ ở lượt giữ ca, $R^A_3$ đếm sinh viên chuyển lượt của môn được chia và $R^A_4$ đếm phân công giám thị theo phòng và ca bị mất. Với B, $R^B_1$ đếm buổi cũ mất ca, $R^B_2$ đếm buổi giữ ca đổi phòng. Mục tiêu mặc định khi sửa lịch là
+\begin{align*}
+ Z'_A &=Z_A+1000R^A_1+100R^A_2+50R^A_3+20R^A_4,\\
+ Z'_B &=Z_B+100R^B_1+20R^B_2.
+\end{align*}
+Chẳng hạn, với một phòng cũ của lượt $(c,s)$, hiệu $x_{cs}-u_{crs}$ bằng 1 nếu giữ ca và bỏ phòng đó. Khi dời cả lượt, hai biến đều bằng 0 nên lượt đã tính ở $R^A_1$ tránh được việc tính trùng ở $R^A_2$.
+
+Bộ giải cố định phần ngoài phạm vi đang xét và mở rộng dần nếu cần. Sau khi có lịch cục bộ, nó dùng thời gian còn lại để tìm lịch toàn cục có tổng chi phí thấp hơn. Do các chi phí cộng theo trọng số, một phương án dời ca vẫn có thể được chọn khi giảm đủ các chi phí khác. Cơ chế cố định cục bộ chỉ có hiệu lực trong lần giải tương ứng.
 
 \section{Kiểm tra dữ liệu và chẩn đoán khi vô nghiệm}
 \label{sec:chan-doan}
-% model_spec A.8 và B.7
+
+Kiểm tra trước khi giải phát hiện những trường hợp như thiếu phòng máy đủ lớn hoặc tổng số buổi của một giảng viên vượt số ca rảnh. Các điều kiện riêng lẻ có thể đồng thời đúng trong khi lịch vẫn vô nghiệm. Chẳng hạn, hai lớp bắt buộc cùng nhóm cần 7 và 6 buổi. Nếu cả hai giảng viên chỉ rảnh trong cùng 12 ca, mỗi lớp riêng lẻ vẫn xếp được nhưng nhóm cần 13 ca khác nhau.
+
+Khi đã chứng minh vô nghiệm, hệ thống thử bỏ nhóm điều kiện để xác định nguồn xung đột. Với quy tắc bổ sung, CP-SAT có thể gắn giả định cho từng mã và trả về một tập đủ gây mâu thuẫn. Hệ thống thử bỏ từng phần tử để thu hẹp tập. Khi hoàn tất, tính tối thiểu được hiểu là bỏ một phần tử sẽ phá vỡ xung đột đang xét. Có thể tồn tại tập khác ít phần tử hơn. Nếu hết thời gian chẩn đoán, thông báo \code{X03} ghi nhận giới hạn này.
 
 \section{Đối chiếu với 10 quy tắc lập mô hình của Daskin}
 \label{sec:daskin}
-% model_spec A.9 và B.10
 
-\section{Ví dụ toy tính tay}
+Theo cách đối chiếu trong đặc tả mô hình của đề tài, mười quy tắc được nhóm thành năm cặp để rà soát hai mô hình~\cite{daskin2010service}.
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+ \item[1--2.] Định nghĩa các tập bằng lời và phân biệt dữ liệu đầu vào với biến quyết định. Sĩ số lớp B đã biết, còn sĩ số từng lượt A phụ thuộc cách chia sinh viên.
+ \item[3--4.] Nêu ý nghĩa của từng chỉ số và lấy tổng trên đủ miền trong hàm mục tiêu. Chỗ trống của A được nhân với thời lượng chiếm phòng.
+ \item[5--6.] Mỗi điều kiện tối ưu phải tác động đến quyết định và các nhóm biến phải liên kết. Biến $u$ nối với $x$ và với $w$ qua mức chiếm phòng $o$.
+ \item[7--8.] Phân biệt chỉ số lấy tổng và chỉ số áp dụng cho mọi phần tử, đồng thời giữ tính tuyến tính. Biến $q$ biểu diễn trực tiếp việc dự thi ở một ca bắt đầu.
+ \item[9--10.] Dùng cận chặt và tách điều kiện theo từng phần tử. Điều kiện giữ giám thị hai ca chỉ cần hằng số 1. Liên kết $u_{crs}\leq x_{cs}$ được viết riêng cho mỗi phòng.
+\end{enumerate}
+
+\section{Ví dụ tính tay trên lịch tham chiếu}
 \label{sec:vi-du-toy}
-% model_spec A.13, B.12; data/toy, data/toy_b
 
-\section{Những điều mô hình cố ý không xét}
+Lịch \code{toy} có 8 lượt cho 5 môn nên $P^A_6=3$. Từ các phòng, ngày thi và phân công trong lịch, bộ điểm phạt là $(2,50,1,41,0,3)$. Với \code{toy\_b}, 24 buổi cho bộ điểm $(75,1,2,1)$. Thế vào hai hàm mục tiêu cân bằng thu được
+\begin{align*}
+ Z_A^0 &=100(2)+30(50)+50(1)+41+20(0)+200(3)=2391,\\
+ Z_B^0 &=75+50(1)+100(2)+30(1)=355.
+\end{align*}
+Hai giá trị này là mốc kiểm tra khi thay đổi bộ giải hoặc bộ đọc dữ liệu. Các lịch khác nhau về phòng hay giảng viên vẫn có thể cùng đạt các giá trị trên.
+
+\section{Giới hạn mô hình}
 \label{sec:khong-xet}
-% model_spec A.12 và B.11
+
+A phân sinh viên tới phòng, còn vị trí ghế và nội dung đề thi thuộc khâu tổ chức. B xét xung đột theo các nhóm bắt buộc đã khai báo. Những lớp tự chọn hoặc sinh viên khác tiến độ cần dữ liệu đăng ký bổ sung để đánh giá xung đột cá nhân. Hai bài dùng lịch nguồn lực riêng, vì vậy khi tổ chức thi và dạy học đồng thời, đơn vị vận hành cần phản ánh các phân công đã có vào ca bận của bài còn lại.

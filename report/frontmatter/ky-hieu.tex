@@ -2,7 +2,38 @@
 \addcontentsline{toc}{chapter}{Ký hiệu và chữ viết tắt}
 
 \section*{Chữ viết tắt}
-% ILP, CP-SAT, CBC, SOA, KPI, SV, GV...
+\noindent
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Ký hiệu & Diễn giải\\
+\midrule
+ILP & Quy hoạch tuyến tính nguyên (Integer Linear Programming).\\
+CP-SAT & Bộ giải quy hoạch ràng buộc trên biến nguyên của OR-Tools.\\
+CBC & COIN-OR Branch-and-Cut, bộ giải được gọi qua PuLP.\\
+LNS & Tìm kiếm lân cận lớn (Large Neighborhood Search).\\
+SOA & Kiến trúc hướng dịch vụ.\\
+KPI & Chỉ số đánh giá hiệu quả hoạt động.\\
+SV, GV & Sinh viên, giảng viên.\\
+CSDL & Cơ sở dữ liệu.\\
+CSV, JSON & Định dạng bảng văn bản và định dạng dữ liệu có cấu trúc.\\
+CT01--CT05 & Các hạng mục cải tiến trình bày ở Chương~\ref{ch:he-thong}.\\
+\bottomrule
+\end{tabularx}
 
 \section*{Ký hiệu toán học}
-% Tập hợp, tham số, biến của bài toán A và B, lấy theo docs/model_spec.md.
+\noindent
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Ký hiệu & Ý nghĩa trong mô hình\\
+\midrule
+$C,I,G,K$ & Tập môn thi, sinh viên, giám thị hoặc giảng viên và lớp học phần.\\
+$R,T,T_d$ & Tập phòng, tập ca và tập ca thuộc ngày $d$.\\
+$S_c,B_{cs},\ell_c$ & Ca bắt đầu hợp lệ, tập ca bị chiếm khi bắt đầu ở $s$ và số ca của một lượt môn $c$.\\
+$\kappa_r,\sigma_r$ & Sức chứa phòng $r$ khi thi và khi học.\\
+$x,u,q,w$ & Biến mở lượt, chọn phòng thi, phân sinh viên vào lượt và phân giám thị.\\
+$y_{krt},z_{kt}$ & Chỉ báo lớp $k$ học ở phòng $r$ ca $t$ và chỉ báo lớp học trong ca $t$.\\
+$P_i^p,R_j^p$ & Điểm phạt gốc thứ $i$ và số thay đổi loại $j$ của bài $p$.\\
+$Z_p,Z'_p$ & Giá trị mục tiêu khi tạo lịch và khi xếp lại.\\
+$[a]_+$ & Phần dương của $a$, bằng $\max(0,a)$.\\
+\bottomrule
+\end{tabularx}

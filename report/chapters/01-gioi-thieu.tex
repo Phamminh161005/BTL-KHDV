@@ -49,9 +49,9 @@ Xây dựng một hệ thống dịch vụ hỗ trợ xếp lịch phòng thi v�
     \item \textbf{Bài toán B -- Xếp lịch phòng học, phòng máy theo tuần:} bố trí đủ số buổi học cho từng lớp học phần, lựa chọn phòng và ca phù hợp, tránh xung đột giảng viên và nhóm lớp bắt buộc cùng khóa, cùng ngành.
 \end{itemize}
 
-Phạm vi triển khai bao gồm mô hình tối ưu hóa, bộ giải, kiểm tra dữ liệu, kiểm tra lời giải, tính toán KPI, sinh dữ liệu giả lập, giao diện web minh họa và chức năng xếp lại khi có sự cố. OR-Tools CP-SAT là bộ giải chính; dự án đồng thời có bộ giải PuLP/CBC phục vụ đối chứng đối với bài toán lịch thi.
+Phạm vi triển khai bao gồm mô hình tối ưu hóa, kiểm tra dữ liệu và lời giải, tính KPI, sinh dữ liệu giả lập và xếp lại khi có sự cố. Giao diện web hỗ trợ nhập và đối chiếu Excel, cấu hình ràng buộc theo mẫu, chọn mục tiêu ưu tiên và xem bản đồ nhiệt. Chức năng nhập ràng buộc bằng câu tiếng Việt đề xuất một mẫu để giáo vụ kiểm tra và xác nhận. OR-Tools CP-SAT là bộ giải chính. Dự án dùng thêm PuLP/CBC để đối chứng đối với bài toán lịch thi.
 
-Dữ liệu nghiên cứu là dữ liệu giả lập, được tổ chức thành các bộ quy mô nhỏ, trung bình và lớn để phục vụ kiểm thử, minh họa và khảo sát khả năng mở rộng. Đối với bài toán A, quy mô dự kiến lần lượt khoảng 5, 30 và 60 học phần, tương ứng với khoảng 50, 500 và 1.000 sinh viên. Các kết quả trên dữ liệu này phản ánh khả năng xử lý trong những kịch bản được xây dựng, chưa đủ để khẳng định hiệu quả triển khai tại một khoa cụ thể.
+Dữ liệu giả lập được tổ chức thành các bộ quy mô nhỏ, trung bình và lớn để phục vụ kiểm thử, minh họa và khảo sát khả năng mở rộng. Đối với bài toán A, quy mô dự kiến lần lượt khoảng 5, 30 và 60 học phần, tương ứng với khoảng 50, 500 và 1.000 sinh viên. Luồng nhập và đối chiếu Excel được thử thêm trên hai bộ dữ liệu công khai đã chuyển đổi là \code{Exam\_12} cho A và \code{Test2} cho B. Kết quả đánh giá phản ánh các kịch bản đã thử. Hiệu quả vận hành tại một khoa cụ thể cần được kiểm chứng với dữ liệu thực tế.
 
 Đề tài không xây dựng hệ thống quản lý đào tạo hoàn chỉnh. Những nội dung như đăng nhập và phân quyền, cơ sở dữ liệu vận hành thực tế, tích hợp hệ thống của trường, ứng dụng di động và gửi thông báo tự động nằm ngoài phạm vi. Hệ thống cũng không xử lý xếp lịch toàn trường hoặc tối ưu hóa thời gian thực cho cả năm học.
 
@@ -59,7 +59,7 @@ Dữ liệu nghiên cứu là dữ liệu giả lập, được tổ chức thà
 
 Các thông tin cần thiết cho việc xếp lịch được giả định là đã biết tại thời điểm chạy mô hình, bao gồm danh sách phòng, sức chứa, số máy hoạt động, học phần hoặc lớp học phần, giảng viên, khung ca và lịch không khả dụng. Với bài toán A, danh sách sinh viên đăng ký học phần cũng là dữ liệu đầu vào.
 
-Dữ liệu được cung cấp qua các tệp CSV; cấu hình và kết quả được lưu dưới dạng JSON. Phòng học thuộc phạm vi quản lý của khoa, không xét việc chia sẻ và cạnh tranh nguồn lực với các khoa khác. Những khoảng thời gian không thể sử dụng phòng hoặc không thể bố trí giảng viên phải được khai báo trong dữ liệu đầu vào hoặc cập nhật dưới dạng sự cố.
+Dữ liệu đầu vào có thể được cung cấp bằng CSV hoặc bằng mẫu Excel riêng cho từng bài toán. Giao diện chuyển dữ liệu Excel đã qua kiểm tra sang cấu trúc bảng dùng chung với CSV. Cấu hình và kết quả được lưu dưới dạng JSON. Phòng học thuộc phạm vi quản lý của khoa, không xét việc chia sẻ và cạnh tranh nguồn lực với các khoa khác. Những khoảng thời gian không thể sử dụng phòng hoặc không thể bố trí giảng viên phải được khai báo trong dữ liệu đầu vào hoặc cập nhật dưới dạng sự cố.
 
 Thời gian được chia thành bốn ca mỗi ngày, mỗi ca dài 150 phút: 07:00--09:30, 09:40--12:10, 13:00--15:30 và 15:40--18:10. Giữa hai ca trong cùng buổi có 10 phút nghỉ; giữa ca sáng và ca chiều có thời gian nghỉ trưa. Mô hình sử dụng các ca rời rạc này làm đơn vị phân bổ, không xếp lịch theo từng phút và không tính riêng thời gian di chuyển giữa các tòa nhà.
 
@@ -75,7 +75,7 @@ Môn thi trên máy được phép chia thành nhiều lượt theo giới hạn
 
 Mỗi phòng thi mặc định cần hai giám thị. Giám thị không được coi thi ở hai phòng trong cùng ca hoặc bị xếp vào ca đã báo bận. Giảng viên mặc định được phép coi thi môn mình giảng dạy; có thể bật tùy chọn cấm trường hợp này.
 
-Việc sinh viên thi nhiều môn trong ngày hoặc ở các ca liền nhau không bị cấm tuyệt đối, mà được hạn chế thông qua các tiêu chí mềm. Tương tự, mô hình cân bằng tổng số ca coi thi giữa các giám thị nhưng không đặt giới hạn cứng về số ca coi thi trong một ngày. Hệ thống không tối ưu vị trí ghế cụ thể của từng sinh viên trong phòng thi.
+Mô hình mặc định dùng tiêu chí mềm để hạn chế thi nhiều môn trong ngày hoặc ở các ca liền nhau và để cân bằng tổng số ca coi thi. Nếu đơn vị quy định mức trần số ca coi thi mỗi ngày, giáo vụ có thể áp dụng mẫu \rb{U07} dưới dạng ràng buộc cứng. Hệ thống không tối ưu vị trí ghế cụ thể của từng sinh viên trong phòng thi.
 
 \subsection{Giả định đối với bài toán lịch phòng học, phòng máy}
 

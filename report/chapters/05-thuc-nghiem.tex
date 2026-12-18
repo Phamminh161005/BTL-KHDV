@@ -1,34 +1,228 @@
-% Chương 5. Phụ trách: Minh (kể cả mục Độ nhạy)
-% Nguồn: experiments/README.md và experiments/results/*.csv.
-
+% Chương 5. Phụ trách: Minh
 \chapter{Thực nghiệm}
 \label{ch:thuc-nghiem}
 
 \section{Thiết lập thực nghiệm}
 \label{sec:thiet-lap}
 
+Các phép đo trả lời ba câu hỏi. Trong thời gian cho phép, phương pháp nào tạo được lịch hợp lệ và đạt điểm phạt thấp? Đổi mục tiêu ưu tiên làm thay đổi trải nghiệm của sinh viên và nhu cầu phòng ra sao? Khi phòng hoặc giảng viên đột xuất bận, hệ thống cần bao lâu để khôi phục lịch và bao nhiêu người phải thay đổi kế hoạch?
+
+Số liệu lấy từ các đợt chạy đã lưu trong kho dự án tại phiên bản \code{c154c6a}.\footnote{Các tệp số liệu nằm trong \href{https://github.com/Phamminh161005/BTL-KHDV/tree/c154c6a/experiments/results}{thư mục kết quả thực nghiệm}. \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/experiments/README.md}{Nhật ký thực nghiệm} mô tả cấu hình và các đợt đo bổ sung.} Phụ lục~\ref{app:ket-qua} ghi kết quả từng lượt. Một lịch được tính là hợp lệ khi trạng thái là \code{FEASIBLE} hoặc \code{OPTIMAL} và bộ kiểm định đếm 0 vi phạm cứng. Các phép so sánh điểm mục tiêu $Z$ dùng cùng dữ liệu và cùng trọng số. Khi đổi trọng số, đơn vị so sánh là người, lượt, buổi hoặc điểm phạt gốc.
+
+Đợt đo hiệu năng A dùng Windows 11, Intel Core i5-11400H, RAM 15,73 GB và Python 3.13.7. Mỗi lượt có giới hạn 300 giây. CP-SAT chạy tám luồng với ba giá trị khởi tạo ngẫu nhiên (seed) 0, 1 và 2. CBC chạy một luồng và lặp ba lần trên từng bộ nhỏ. Tổng cộng có 24 lượt CP-SAT và 6 lượt CBC. Đợt đo B dùng OR-Tools 9.15.6755, Python 3.13.7 và tám luồng. Dữ liệu \code{medium\_b} và \code{large\_b} được sinh với seed 1. Seed sinh dữ liệu và seed của bộ giải có vai trò riêng.
+
+Bộ \code{toy} và \code{toy\_b} cho phép kiểm tra từng phân công. Bộ \code{toy\_gen} dùng để khảo sát trọng số khi còn chứng minh được tối ưu. Với A, \code{medium} và \code{large} lần lượt có 30 và 60 môn. Với B, hai bộ tương ứng có 60 và 120 lớp. Các đợt đo cận dưới, phương án tham lam và xếp lại dùng môi trường riêng, do đó thời gian được so sánh trong từng đợt.
+
 \section{Bài toán A}
 \label{sec:tn-a}
 
 \subsection{So sánh CP-SAT và PuLP/CBC}
 \label{subsec:tn-a-solver}
-% experiments/results/perf.csv
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hiệu năng lịch thi, mỗi dòng tổng hợp ba lượt hợp lệ}
+\label{tab:hieu-nang-a}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Bộ & Phương pháp & Số lượt tối ưu & $Z$ trung bình & Giây trung bình\\
+\midrule
+\code{toy} & CP-SAT một pha & 3 & 2391,0 & 12,0\\
+ & CP-SAT hai pha & 3 & 2391,0 & 4,3\\
+ & PuLP/CBC & 0 & 2391,0 & 300,0\\
+\addlinespace
+\code{toy\_gen} & CP-SAT một pha & 3 & 3650,0 & 23,2\\
+ & CP-SAT hai pha & 0 & 3650,0 & 8,4\\
+ & PuLP/CBC & 0 & 3670,0 & 300,2\\
+\addlinespace
+\code{medium} & CP-SAT một pha & 0 & 14994,7 & 300,7\\
+ & CP-SAT hai pha & 0 & 13050,3 & 240,8\\
+\addlinespace
+\code{large} & CP-SAT một pha & 0 & 43494,0 & 302,1\\
+ & CP-SAT hai pha & 0 & 38758,0 & 242,6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Trên \code{toy}, cả ba phương pháp đều đạt 2391. CBC dừng với trạng thái khả thi ở cả ba lần, còn CP-SAT chứng minh tối ưu. Trên \code{toy\_gen}, hai trong ba lượt CBC đạt 3650, lượt còn lại đạt 3710. CP-SAT một pha đạt 3650 kèm chứng minh tối ưu cả ba lần. Các số đo phản ánh cả khác biệt về số luồng và cách triển khai. Phạm vi thử CBC chỉ gồm hai bộ nhỏ.
 
 \subsection{So sánh chiến lược một pha và hai pha}
 \label{subsec:tn-a-chien-luoc}
-% experiments/results/perf.csv
 
-\subsection{Khả năng mở rộng và gap}
+Từ Bảng~\ref{tab:hieu-nang-a}, hai pha giảm $Z$ trung bình khoảng 13,0\% trên \code{medium} và 10,9\% trên \code{large} so với một pha. Thời gian trung bình giảm tương ứng 59,9 và 59,5 giây. Cả 12 lượt hai pha đều hoàn tất mà không cần chuyển sang giải một pha theo thông báo \code{S04}. Trên \code{large}, ba lượt hai pha đạt từ 37660 đến 40018 điểm. Khoảng dao động này cho thấy cần ghi lại seed khi trình bày một lịch cụ thể.
+
+Trên \code{toy\_gen}, hai pha đạt cùng giá trị với nghiệm tối ưu của một pha nhưng báo \code{FEASIBLE}. Người sử dụng có thể biết giá trị tối ưu qua phép đối chứng, còn trạng thái phải giữ theo bằng chứng của chính lượt giải.
+
+\subsection{Khả năng mở rộng và khoảng cách tới cận dưới}
 \label{subsec:tn-a-mo-rong}
+
+Với $Z>0$ và cận dưới $L$, đợt đo hiệu năng tính khoảng cách tương đối
+\[
+ \mathrm{gap}=\frac{Z-\max(0,L)}{Z}.
+\]
+Các cận âm của hai bộ lớn trong đợt đầu được thay bằng 0 vì mọi chi phí đều không âm. Khi đó gap bằng 1 và khoảng cách thực tới tối ưu vẫn chưa xác định. CBC thiếu cận trong tệp đo nên để trống chỉ số này.
+
+Phiên bản bổ sung lấy giá trị lớn hơn giữa cận của bộ giải và cận tĩnh từ số phòng, chỗ trống và số lượt tối thiểu. Trong đợt kiểm tra riêng với seed 0, \code{medium} đạt $Z=14567$, $L=1598$, gap $0{,}8903$. Với \code{large}, các giá trị lần lượt là 41770, 1632 và $0{,}9609$. Cận còn yếu vì chưa phản ánh đầy đủ chi phí dồn lịch của sinh viên. Những kết quả này giới hạn mức độ có thể khẳng định về tối ưu toàn cục.
+
+\subsection{Đối chứng tham lam và khởi động ấm}
+\label{subsec:tn-tham-lam}
+
+Trong đợt đối chứng trên máy hai nhân, phương pháp tham lam chọn môn khó xếp trước rồi gán vào ca hợp lệ có mức tăng điểm phạt thấp. Trên \code{large}, cách này cho lịch sau 0,175 giây với $Z=50460$. CP-SAT có gợi ý từ lịch tham lam đạt 39824 sau 242,092 giây. Số sinh viên thi dồn giảm từ 47 xuống 23, tỷ lệ lấp đầy tăng từ 79,33\% lên 91,86\%, đồng thời số lượt tăng từ 60 lên 89. Đơn vị tổ chức phải cân nhắc chi phí chuẩn bị thêm 29 lượt.
+
+Ở cùng đợt, CP-SAT khởi động trực tiếp đạt 44732 điểm nhưng có 60 sinh viên thi dồn. Trường hợp này minh họa vì sao phải kiểm tra riêng KPI của từng bên liên quan khi tổng điểm giảm. Mỗi cấu hình trong đợt này chỉ có một lượt trên mỗi bộ.
 
 \section{Bài toán B}
 \label{sec:tn-b}
-% experiments/results/perf_b.csv, lab_reserve_b.csv
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hiệu năng lịch tuần với trọng số mặc định}
+\label{tab:hieu-nang-b}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Bộ & Buổi & Lượt tối ưu & $Z$ & Giây TB & Khoảng thời gian (giây)\\
+\midrule
+\code{toy\_b} & 24 & 3/3 & 355 & 0,057 & 0,053--0,059\\
+\code{medium\_b} & 89 & 3/3 & 1357 & 2,279 & 2,117--2,380\\
+\code{large\_b} & 146 & 3/3 & 2521 & 8,727 & 8,222--9,169\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cả chín lượt trong Bảng~\ref{tab:hieu-nang-b} đều có gap bằng 0 và không có vi phạm cứng. Bộ sinh tạo trước một lịch khả thi để chọn ca bận, sau đó chỉ cung cấp dữ liệu đầu vào cho bộ giải. Điều kiện này cần được tính đến khi suy rộng thời gian giải sang những bộ sát giới hạn nguồn lực.
+
+Để đánh giá dự phòng, từng buổi thực hành được xét độc lập với tình huống phòng đang dùng bị hỏng. Một buổi được tính là đổi trực tiếp được nếu còn phòng khác đủ máy trong cùng ca khi giữ các phân công còn lại. Khi tăng trọng số \rb{B-S4} từ 0 lên 30, số buổi đổi trực tiếp được tăng trung bình từ 19,67 lên 32,67 trên \code{medium\_b} và từ 52,67 lên 60 trên \code{large\_b}. Chương~\ref{ch:cong-cu} phân tích quan hệ giữa số phòng trống và sức chứa.
+
+Đợt đo bổ sung trên \code{tight\_b} có 167 buổi, trong đó 53 buổi máy. Với seed 0, trọng số 30 cho phép đổi trực tiếp 24 buổi so với 15 khi tắt tiêu chí. Số ca vượt ngưỡng giảm từ 14 xuống 11. Vẫn còn 29 buổi cần xét thêm phương án hoán đổi hoặc dời ca nếu phòng gặp sự cố.
+
+\begin{figure}[htbp]
+\centering
+\small
+\newcommand{\thanhduphong}[3]{%
+  \makebox[0pt][l]{\textcolor{black!9}{\rule{7.5cm}{1.4ex}}}%
+  \textcolor{#1}{\rule{#2cm}{1.4ex}} & #3\%}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Bộ & Trọng số & Tỷ lệ đổi phòng cùng ca & \\
+\midrule
+\code{medium\_b} & 0 & \thanhduphong{black!48}{3.073}{41,0}\\
+ & 30 & \thanhduphong{blue!45!black}{5.104}{68,1}\\
+\addlinespace
+\code{large\_b} & 0 & \thanhduphong{black!48}{6.270}{83,6}\\
+ & 30 & \thanhduphong{blue!45!black}{7.143}{95,2}\\
+\addlinespace
+\code{tight\_b} & 0 & \thanhduphong{black!48}{2.123}{28,3}\\
+ & 30 & \thanhduphong{blue!45!black}{3.396}{45,3}\\
+\bottomrule
+\end{tabular}
+\caption{Tỷ lệ buổi máy có phòng thay thế trực tiếp khi thay trọng số B-S4. Hai bộ đầu lấy trung bình ba seed, bộ cuối dùng seed 0.}
+\label{fig:doi-phong}
+\end{figure}
+
+Hình~\ref{fig:doi-phong} quy đổi số buổi đổi được phòng thành tỷ lệ trên tổng số buổi máy của từng bộ. Mức tăng lớn nhất thuộc về \code{medium\_b}, khoảng 27,1 điểm phần trăm. Trên \code{tight\_b}, ngay cả khi có phạt vượt ngưỡng, chưa đến một nửa số buổi tìm được phòng thay thế trực tiếp.
 
 \section{Thời gian xếp lại khi có sự cố}
 \label{sec:tn-xep-lai}
-% experiments/results/reschedule.csv
+
+Đợt đo xếp lại A dùng Intel Core i7-1165G7, RAM 15,8 GB và Python 3.12.10. Lịch nền được tạo bằng hai pha với seed 0. Mỗi kịch bản chạy một lần với ngân sách giải 45 giây. Tiêu chí thời gian là có lịch hợp lệ trong dưới 60 giây tính từ lúc bắt đầu xử lý. Tiêu chí chất lượng của phép thử là điểm $Z_A$ tăng tối đa 10\% so với lịch nền. Chi phí thay đổi được xét khi chọn lịch và báo riêng khi đánh giá.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Kết quả xếp lại lịch thi sau sự cố}
+\label{tab:tn-xep-lai}
+\begin{tabularx}{\linewidth}{@{}lXrrrr@{}}
+\toprule
+Bộ & Sự cố & Giây & $Z_A$ trước/sau & Lượt đổi & SV ảnh hưởng\\
+\midrule
+\code{medium} & Phòng bận một ca & 42,551 & 12507/12507 & 1 & 27\\
+ & GV bận cả ngày & 44,064 & 12507/12507 & 1 & 0\\
+ & Ba sự cố đồng thời & 45,744 & 12507/12527 & 3 & 56\\
+\addlinespace
+\code{large} & Phòng bận một ca & 46,083 & 42246/42262 & 1 & 16\\
+ & GV bận cả ngày & 43,597 & 42246/42246 & 2 & 0\\
+ & Ba sự cố đồng thời & 47,169 & 42246/42432 & 2 & 83\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cả sáu lịch mới đều khả thi, không có lượt dời ca và mức tăng $Z_A$ lớn nhất là $186/42246\approx0{,}44\%$. Khi giám thị bận cả ngày, thay đổi người coi vẫn có thể giữ nguyên phân bổ sinh viên. Ngược lại, chỉ hai lượt thay đổi trong tình huống ba sự cố trên \code{large} đã ảnh hưởng đến 83 sinh viên.
+
+Bài B có các phép thử chức năng trên \code{toy\_b}. Khi phòng G2-LAB1 hỏng ca 4 thứ Ba, lớp INT2211-TH chuyển sang G2-LAB2 cùng ca. Khi phòng này hỏng ca 4 thứ Sáu và không còn phòng máy khác, buổi INT3505-TH chuyển ca. Hai tình huống kiểm tra logic lựa chọn phương án phục hồi. Số liệu thời gian trong Bảng~\ref{tab:tn-xep-lai} chỉ áp dụng cho A.
 
 \section{Phân tích độ nhạy theo trọng số mục tiêu}
 \label{sec:do-nhay}
-% experiments/results/sensitivity.csv
+
+Tệp \code{sensitivity.csv} có 65 lượt, gồm 6 lượt đổi seed, 24 lượt thay từng trọng số, 18 lượt khảo sát số lượt thi, 8 lượt thay quy định coi thi, 3 lượt tăng thời gian và 6 lượt thay chi phí xếp lại. Trên \code{toy\_gen}, nhân riêng từng trọng số với 0,5 hoặc 2 giữ nguyên các chỉ số chính. Khi tắt \rb{A-S1}, số sinh viên thi dồn tăng từ 0 lên 47. Tăng trọng số \rb{A-S2} gấp năm lần làm điểm phạt cửa sổ hai ngày giảm từ 113 xuống 80, nhưng có 33 sinh viên thi nhiều môn trong ngày.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Ảnh hưởng của trọng số A-S6 trên \code{medium}, ba seed}
+\label{tab:tn-a-s6}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Trọng số \rb{A-S6} & Lượt thi TB & $P^A_2$ TB & SV thi dồn (nhỏ nhất--lớn nhất)\\
+\midrule
+0 & 52 & 252,3 & 2--9\\
+200 & 51 & 207,7 & 6--29\\
+800 & 44 & 367,0 & 5--20\\
+1600 & 45 & 350,3 & 2--19\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Khi tăng trọng số từ 200 lên 800, trung bình giảm bảy lượt thi và tăng khoảng 159 đơn vị phạt cửa sổ hai ngày. Số sinh viên thi dồn dao động mạnh giữa các seed. Cả 12 lượt chỉ đạt \code{FEASIBLE}, do đó mức thay đổi giữa 800 và 1600 chưa đủ để suy ra quan hệ đơn điệu của lịch tối ưu.
+
+\section{Kiểm chứng các cải tiến}
+\label{sec:tn-cai-tien}
+
+\subsection{Đối chiếu Excel và ràng buộc bổ sung}
+\label{subsec:tn-excel}
+
+Hai tệp Excel được đọc lại và đối chiếu theo mã. \code{Exam\_12} khớp 78/78 môn với 3.685 lượt đăng ký của 1.653 sinh viên. \code{Test2} khớp 52/52 lớp với 223 buổi. Từng bộ được thử với cấu hình cơ sở và với hai quy tắc \rb{U01} bổ sung. Mỗi lượt dùng seed 0, tám luồng và giới hạn 300 giây.\footnote{Xem \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/docs/ct05.md}{ánh xạ và kết quả CT05} cùng \href{https://github.com/Phamminh161005/BTL-KHDV/blob/c154c6a/docs/custom_constraints.md}{kiểm tra tích hợp CT01}.}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Các lượt giải từ Excel với và không có quy tắc bổ sung}
+\label{tab:tn-excel}
+\begin{tabularx}{\linewidth}{@{}lXlrr@{}}
+\toprule
+Bộ & Cấu hình & Trạng thái & Giây & Vi phạm cứng\\
+\midrule
+\code{Exam\_12} & Cơ sở & \code{FEASIBLE} & 246,344 & 0\\
+ & Thêm U01 cho E00 & \code{FEASIBLE} & 246,953 & 0\\
+\code{Test2} & Cơ sở & \code{OPTIMAL} & 37,359 & 0\\
+ & Thêm U01 cho Fis1C & \code{OPTIMAL} & 17,062 & 0\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Quy tắc cứng cấm E00 thi ngày 19/11/2005 hoặc cấm Fis1C học thứ Hai tùy bộ. Quy tắc mềm phạt 5 điểm mỗi lượt hoặc buổi của đối tượng được chọn chạm ca 1 hoặc 2. Hai lịch có thêm quy tắc đều nhận 0 điểm phạt bổ sung. Mỗi cấu hình chỉ được đo một lần nên chưa thể kết luận việc thêm quy tắc giúp tăng tốc độ giải.
+
+Đối chiếu với chuẩn gốc cho thấy giới hạn của phép chuyển đổi. Trong lượt cơ sở, 8 môn thi 190 phút nằm trong khung gốc 130 phút và chỉ 6/9 quy tắc ca gốc được thỏa. Với \code{Test2}, cả 223 buổi đều tránh ca cấm gốc, nhưng 47 buổi dùng phòng bị loại theo quy tắc riêng của môn. Số vi phạm trong Bảng~\ref{tab:tn-excel} được tính theo mô hình dự án sau chuyển đổi.
+
+\subsection{Mục tiêu ưu tiên và bản đồ nhiệt}
+
+Đợt CT02 cố định seed 0, tám luồng và cùng ngân sách cho bốn cấu hình trên mỗi bộ. Trên \code{medium}, hai pha có 90 giây mỗi lượt. Cả bốn lịch đều khả thi và qua kiểm định.
+\begin{table}[htbp]
+\centering\small
+\caption{Đánh đổi khi đổi mục tiêu trên \code{medium}, điểm phạt gốc}
+\label{tab:tn-ct02}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Mục tiêu & SV thi dồn & Lượt & $P^A_2$ & $P^A_3$ & $P^A_4$ & $P^A_5$\\
+\midrule
+Cân bằng & 18 & 34 & 554 & 35 & 289 & 1\\
+Sinh viên & 2 & 52 & 389 & 29 & 346 & 1\\
+Tài nguyên & 11 & 34 & 556 & 34 & 210 & 1\\
+Giảng viên & 8 & 34 & 517 & 37 & 235 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ưu tiên sinh viên giảm 16 người thi dồn so với cân bằng nhưng cần thêm 18 lượt. Ưu tiên giảng viên đưa chênh lệch tải về 0. Trên \code{medium\_b}, với 20 giây mỗi lượt, cả bốn cấu hình đạt tối ưu và cùng cho $(1177,0,0,6)$. Vì điểm phạt nguyện vọng và dồn buổi đã bằng 0, tăng riêng trọng số của chúng không thể giảm thêm hai chỉ tiêu này.
+
+CT03 được đối chiếu với lịch tham chiếu. Ngày 15/12/2026, lượt INT3306 có 11 sinh viên ở cả ca 3 và ca 4. Tải giám thị tương ứng là $2/5$ và $2/6$ vì số người rảnh thay đổi. Trên lịch B, ca 4 thứ Sáu có một phòng máy khả dụng, một phòng đang dùng và giới hạn sau làm tròn bằng 0. Ô này phải báo vượt ngưỡng. Các giá trị tính tay trên cho phép kiểm tra cả tử số, mẫu số và cách tính lượt dài.
+
+\subsection{Nhập ràng buộc bằng câu tiếng Việt}
+
+Đợt CT04 ngày 14/12/2026 dùng Gemini trên 19 câu của A và 10 câu của B. Với 23 câu thuộc danh mục, cả 23 đề xuất đúng mẫu, đúng loại cứng hoặc mềm, đúng tham số theo đối tượng và tập ca sau chuẩn hóa, đồng thời qua kiểm tra CT01. Sáu câu còn lại đều được nhận diện là mơ hồ hoặc ngoài danh mục theo đáp án chấp nhận được. Thời gian trung vị khoảng hai giây mỗi câu. Kết quả này đo khả năng xử lý bộ câu đã chuẩn bị. Cần thêm câu do giáo vụ tự soạn để ước lượng độ chính xác khi vận hành.
